@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it (and the associated paper)."
+title: "logssl: Self-Supervised Sequence-Timing Model for Log Anomaly Detection"
+abstract: "Code and parsed data for an honest, shared-protocol comparison of a self-supervised sequence-timing Transformer against count baselines on HDFS and BGL."
+authors:
+  - family-names: "REPLACE"
+    given-names: "REPLACE"
+license: MIT
+repository-code: "https://github.com/raitheone-svg/logssl"
+keywords: [anomaly detection, log analysis, self-supervised learning, transformers, reproducibility]

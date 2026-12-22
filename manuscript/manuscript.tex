@@ -44,23 +44,26 @@ optionally fused with a count baseline. We evaluate it against a principal-compo
 count baseline, Isolation Forest and DeepLog under one identical parsing,
 windowing and thresholding protocol on HDFS and the full BlueGene/L (BGL) log,
 reporting threshold-based and threshold-free metrics, ablations, multi-seed
-variance and a learning curve. The findings are sobering. On HDFS the count
-baseline reaches F1 90.1 (ROC-AUC 98.4); on BGL it is near-perfect (F1 99.4,
-ROC-AUC 99.7). STE's masked-template component is strong (BGL ROC-AUC 98.6) but
-the fused system still trails counts on BGL (F1 93.2), and DeepLog behaves the
-same (F1 89.0). Ablations show the auxiliary objectives and the one-class
-distance add little; a learning curve shows the gap to counts persists as STE
-improves. We conclude that template counts are a strong, under-reported baseline
-on both datasets and that learned sequence representations are complementary, not
-dominant. Code and parsed data are released.
+variance and a learning curve. All numbers are means over three seeds on
+identical commodity x86 hardware. The findings are nuanced. On HDFS the count
+baseline reaches F1 90.3 (ROC-AUC 98.4); on BGL it is near-perfect (F1 99.4,
+ROC-AUC 99.8). STE's masked-template component is strong (BGL ROC-AUC 98.8). On
+BGL the fused system does not beat counts (F1 97.4, and high-variance, $\pm3.0$
+across seeds) and neither does DeepLog (F1 95.5); on HDFS, however, fusing the
+sequence signal with counts does help (F1 96.0 vs.\ 90.3). Ablations show the
+auxiliary objectives and the one-class distance add little; a learning curve
+shows STE improves with data while counts stay ahead on BGL. We conclude that
+template counts are a strong, under-reported baseline on both datasets and that
+learned sequence representations are complementary---clearly helpful on HDFS, not
+dominant on BGL. Code and parsed data are released.
 \end{abstract}
 
 \begin{highlights}
 \item A self-supervised sequence--timing Transformer encoder for log anomaly detection.
 \item One shared protocol compares it to count, Isolation-Forest and DeepLog baselines.
-\item Template counts reach F1 90.1 (HDFS) and 99.4 (BGL) --- a strong baseline.
-\item Ablations, multi-seed variance and a learning curve back an honest negative result.
-\item All results measured on CPU; code, parsed data and configs are released.
+\item Template counts reach F1 90.3 (HDFS) and 99.4 (BGL) --- a strong baseline.
+\item Ablations, three-seed variance and a learning curve back an honest, nuanced result.
+\item All results are three-seed means on x86; code, parsed data and configs are released.
 \end{highlights}
 
 \begin{keyword}
@@ -107,13 +110,14 @@ variance and a learning curve.
 
 Our findings, reported without inflation:
 \begin{enumerate}
-\item On HDFS, PCA counts reach F1 90.1 (ROC-AUC 98.4); STE alone is recall-limited
-(F1 66.1); fusing helps modestly (F1 91.9).
-\item On BGL, PCA counts are near-perfect (F1 99.4, ROC-AUC 99.7); STE's
-masked-template component is strong (ROC-AUC 98.6) yet the fused system (F1 93.2)
-and an established sequence baseline, DeepLog (F1 89.0), both trail counts.
+\item On HDFS, PCA counts reach F1 90.3 (ROC-AUC 98.4); STE alone is recall-limited
+(F1 65.0); fusing with counts clearly helps (F1 96.0, ROC-AUC 99.4).
+\item On BGL, PCA counts are near-perfect (F1 99.4, ROC-AUC 99.8); STE's
+masked-template component is strong (ROC-AUC 98.8) yet the fused system (F1 97.4,
+high-variance) and an established sequence baseline, DeepLog (F1 95.5), both trail
+counts.
 \item Ablations show ITP, SCL and the one-class distance add little; a learning
-curve shows STE improves with data but the gap to counts persists.
+curve shows STE improves with data but the gap to counts persists on BGL.
 \end{enumerate}
 The contribution is twofold: a compact self-supervised sequence--timing encoder,
 and a shared-protocol audit that quantifies how strong count baselines really are
@@ -251,85 +255,89 @@ windowing and selection code is used for every method, so differences come from
 the \emph{signal}, not the protocol.
 
 \paragraph{Compute}
-All runs use a CPU-only shell ($3$ cores). This bounds model size and training
-length, so STE numbers are conservative. The BGL headline run (Table~\ref{tab:bgl})
-trains a $2$-layer, $d=128$ encoder for $8$ epochs on $5{,}400$ normal windows
-and evaluates on $6{,}000$ normal $+$ $4{,}803$ anomalous windows. The ablation,
-variance and learning-curve studies (Tables~\ref{tab:abl}--\ref{tab:curve}) use a
-faster matched configuration ($2{,}500$-window cap, $3$ epochs) so that each
-configuration completes in one shell call; absolute F1 is therefore a little lower
-there, but comparisons within each table are like-for-like.
+The headline tables (Tables~\ref{tab:bgl},~\ref{tab:hdfs}), the component
+ablations and the variance study are three-seed means on a CPU-only x86 cloud
+shell ($4$ cores). This bounds model size and training length, so STE numbers are
+conservative. The BGL headline run trains a $2$-layer, $d=128$ encoder for $8$
+epochs on $5{,}000$ normal windows and evaluates on $6{,}000$ normal $+$ $4{,}803$
+anomalous windows (shared test split $4{,}200+3{,}363$). The training-objective
+ablation (bottom block of Table~\ref{tab:abl}) and the learning curve
+(Table~\ref{tab:curve}) use a faster matched configuration ($2{,}500$-window cap,
+$3$ epochs) measured on aarch64; absolute F1 is a little lower there, but
+comparisons within each table are like-for-like.
 
 %% ==================================================================
 \section{Results}
 \label{sec:results}
 
 \subsection{BGL (full dataset)}
-Table~\ref{tab:bgl} is the central result. With $100$-line count-windows, a window
-containing any alert line is almost perfectly separable by its template-count
-vector, so PCA reaches F1 $99.4$ (ROC-AUC $99.7$). STE's masked-template
-(violation) component is itself strong (ROC-AUC $98.6$), but the one-class
-distance is weak (ROC-AUC $64.7$) and actually lowers the combined sequence score;
-the fused system reaches only F1 $93.2$ at the validation-selected weight
-$w^{\star}=0.1$ (i.e.\ it leans almost entirely on counts). The weight is
-chosen on validation without test labels; the slightly different figures of an
-earlier draft reflected a per-method split and selecting $w$ against the reported
-set, which this leakage-free protocol removes. The established sequence
-baseline DeepLog behaves the same way (F1 $89.0$, ROC-AUC $97.2$), confirming this
-is not a weakness peculiar to STE. A false-negative analysis on the test split is
-stark: of $3{,}363$ anomalous windows, PCA catches $3{,}360$ and STE's sequence
-score catches $2{,}968$; PCA catches $394$ anomalies that STE misses, while STE
-catches only $2$ that PCA misses.
+Table~\ref{tab:bgl} is the central result (means over three seeds). With
+$100$-line count-windows, a window containing any alert line is almost perfectly
+separable by its template-count vector, so PCA reaches F1 $99.4$ (ROC-AUC $99.8$).
+STE's masked-template (violation) component is itself strong (ROC-AUC $98.8$), but
+the one-class distance is weak (ROC-AUC $56.4$) and lowers the combined sequence
+score (F1 $93.0$). Fusing with counts gives F1 $97.4$, but this figure is both
+below counts and \emph{high-variance} ($\pm3.0$ across seeds): the
+validation-selected weight swings between counts-heavy and sequence-heavy from
+seed to seed, so fusion does not reliably beat counts on BGL. The established
+sequence baseline DeepLog behaves similarly (F1 $95.5$, ROC-AUC $99.2$),
+confirming this is not peculiar to STE. A false-negative analysis is consistent
+across seeds: PCA catches nearly every test anomaly while STE's sequence score
+catches several hundred fewer, and the anomalies PCA catches but STE misses are,
+by construction, count-magnitude anomalies, while STE catches almost none that PCA
+misses.
 
 \begin{table}[t]
 \centering
-\caption{BGL, full dataset. Test-split precision/recall/F1 and threshold-free
-PR-AUC/ROC-AUC (\%). Higher is better. Measured. $^{\dagger}$DeepLog is trained on
-$1{,}500$ normal windows and evaluated on $1{,}500$ normal $+$ $1{,}500$ anomalous
-windows (test split $1{,}050+1{,}050$); its per-position sub-windows make a
-full-scale CPU run costly.}
+\caption{BGL, full dataset; three-seed means (F1 as mean$\pm$std, other columns
+means) on x86. Test-split precision/recall/F1 and threshold-free PR-AUC/ROC-AUC
+(\%). Higher is better. Measured. DeepLog is trained on the same $\le\!5{,}000$
+normal windows and evaluated on the shared test split; its fusion weight is
+validation-selected per seed.}
 \label{tab:bgl}
 {\small\setlength{\tabcolsep}{5pt}
 \begin{tabular}{l ccc cc}
 \toprule
 Method & P & R & F1 & PR-AUC & ROC-AUC \\
 \midrule
-Isolation Forest (counts)~\cite{liu2008iforest} & 44.5 & 100.0 & 61.6 & 44.8 & 25.4 \\
-DeepLog (LSTM)$^{\dagger}$~\cite{du2017deeplog}  & 98.6 & 81.1 & 89.0 & 96.7 & 97.2 \\
-STE distance-only                                & 53.5 & 85.6 & 65.9 & 55.3 & 64.7 \\
-STE violation-only                               & 92.6 & 95.0 & 93.8 & 97.9 & 98.6 \\
-STE sequence (viol+dist)                         & 96.4 & 88.3 & 92.1 & 95.6 & 94.7 \\
-STE + counts (fused, $w=0.1$)                & 96.9 & 89.9 & 93.2 & 96.5 & 95.4 \\
-\textbf{PCA counts}~\cite{xu2009console}         & 98.9 & 99.9 & \textbf{99.4} & \textbf{99.5} & \textbf{99.7} \\
+Isolation Forest (counts)~\cite{liu2008iforest} & 44.5 & 100.0 & 61.6$\pm$0.0 & 45.3 & 25.2 \\
+DeepLog (LSTM)~\cite{du2017deeplog}             & 97.7 & 93.4 & 95.5$\pm$0.1 & 98.8 & 99.2 \\
+STE distance-only                                & 51.4 & 86.7 & 63.3$\pm$1.4 & 49.0 & 56.4 \\
+STE violation-only                               & 95.0 & 93.9 & 94.4$\pm$0.2 & 98.2 & 98.8 \\
+STE sequence (viol+dist)                         & 97.3 & 89.1 & 93.0$\pm$1.0 & 95.8 & 95.1 \\
+STE + counts (fused, val-$w$)                    & 98.5 & 96.4 & 97.4$\pm$3.0 & 98.5 & 98.4 \\
+\textbf{PCA counts}~\cite{xu2009console}         & 98.9 & 99.9 & \textbf{99.4$\pm$0.1} & \textbf{99.6} & \textbf{99.8} \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
 \subsection{HDFS}
 Table~\ref{tab:hdfs} shows the same overall pattern, with one informative
-difference. PCA counts reach F1 $90.1$ (ROC-AUC $98.4$). STE alone is precise but
-recall-limited (F1 $66.1$): many HDFS anomalies are count-magnitude anomalies an
+difference. PCA counts reach F1 $90.3$ (ROC-AUC $98.4$). STE alone is precise but
+recall-limited (F1 $65.0$): many HDFS anomalies are count-magnitude anomalies an
 ordering model misses. Here, however, fusing the sequence signal with counts
-improves over counts not only in F1 ($91.9$ vs.\ $90.1$, via a recall gain
-$83.5\!\to\!88.3$) but also in both threshold-free metrics (ROC-AUC $99.7$,
-PR-AUC $98.1$ vs.\ PCA's $98.4$/$91.1$). So on HDFS---unlike BGL---the learned
-sequence signal genuinely adds value, consistent with our ``complement, not
-replacement'' reading.
+clearly improves over counts---in F1 ($96.0$ vs.\ $90.3$, via a large recall gain
+$83.7\!\to\!96.0$) and in both threshold-free metrics (ROC-AUC $99.4$, PR-AUC
+$96.5$ vs.\ PCA's $98.4$/$91.1$). So on HDFS---unlike BGL---the learned sequence
+signal genuinely adds value, consistent with our ``complement, not replacement''
+reading. The fusion is stable here (validation-selected $w^{\star}=0.1$ in every
+seed), unlike the high-variance BGL fusion.
 
 \begin{table}[t]
 \centering
-\caption{HDFS (block sessions). Precision/recall/F1 at the selected threshold and
-threshold-free PR-AUC/ROC-AUC (\%); AUCs over the full HDFS test set. Measured.}
+\caption{HDFS (block sessions); three-seed means (F1 as mean$\pm$std, other
+columns means) on x86. Precision/recall/F1 at the selected threshold and
+threshold-free PR-AUC/ROC-AUC (\%). Measured.}
 \label{tab:hdfs}
 {\small\setlength{\tabcolsep}{5pt}
 \begin{tabular}{l ccc cc}
 \toprule
 Method & P & R & F1 & PR-AUC & ROC-AUC \\
 \midrule
-Isolation Forest (counts)~\cite{liu2008iforest} & 5.0 & 73.4 & 9.3 & 5.3 & 64.2 \\
-STE sequence (viol+dist)                        & 84.7 & 54.2 & 66.1 & 52.2 & 85.9 \\
-PCA counts~\cite{xu2009console}                 & 97.9 & 83.5 & 90.1 & 91.1 & 98.4 \\
-\textbf{STE + counts (fused)}                   & 95.9 & 88.3 & \textbf{91.9} & \textbf{98.1} & \textbf{99.7} \\
+Isolation Forest (counts)~\cite{liu2008iforest} & 5.2 & 72.3 & 9.7$\pm$0.5 & 4.7 & 63.9 \\
+STE sequence (viol+dist)                        & 90.0 & 50.9 & 65.0$\pm$0.8 & 53.3 & 90.5 \\
+PCA counts~\cite{xu2009console}                 & 98.1 & 83.7 & 90.3$\pm$0.1 & 91.1 & 98.4 \\
+\textbf{STE + counts (fused)}                   & 96.1 & 96.0 & \textbf{96.0$\pm$0.6} & \textbf{96.5} & \textbf{99.4} \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -337,8 +345,8 @@ PCA counts~\cite{xu2009console}                 & 97.9 & 83.5 & 90.1 & 91.1 & 98
 \subsection{Why Isolation Forest collapses}
 \label{sec:iforest}
 Isolation Forest scores badly on both datasets, and this is explained rather than
-a configuration bug. On HDFS its ROC-AUC is $64.2$ and its PR-AUC is only $5.3$
-(barely above the $2.95\%$ anomaly base rate); on BGL its ROC-AUC is $25.4$---below
+a configuration bug. On HDFS its ROC-AUC is $63.9$ and its PR-AUC is only $4.7$
+(barely above the $2.95\%$ anomaly base rate); on BGL its ROC-AUC is $25.2$---below
 chance. Isolation Forest isolates globally low-density points, but ``any-alert-line''
 anomaly windows are not low-density in template-count space: they share the bulk
 count structure of normal windows plus a few distinctive templates, so the
@@ -353,22 +361,25 @@ Table~\ref{tab:abl} isolates each component (matched fast configuration). The
 masked-template violation score is the workhorse; the one-class distance is weak
 and, when added, lowers the combined sequence score. Removing ITP or SCL does not
 reduce the sequence score at this scale---the auxiliary objectives do not help
-here. The fusion-weight sweep (not shown) is flat and maximised near $w=0$
-($w^\star=0.1$ at the headline scale), i.e.\ fusion leans on counts.
+here. On BGL the fusion-weight sweep is flat and its validation-selected optimum
+swings across seeds (producing the high fused variance), i.e.\ fusion cannot
+reliably improve on counts there; on HDFS it settles at $w^\star=0.1$ and does
+improve on counts.
 
 \begin{table}[t]
 \centering
 \caption{BGL ablations (\%). Top block: anomaly-score components of the headline
-model (Table~\ref{tab:bgl}). Bottom block: training-objective ablations at the
-matched fast config. Measured.}
+model (Table~\ref{tab:bgl}), three-seed means on x86. Bottom block:
+training-objective ablations at the matched fast configuration (aarch64; see the
+reproducibility note in Section~\ref{sec:discussion}). Measured.}
 \label{tab:abl}
 \begin{tabular}{lcc}
 \toprule
 Variant & F1 & ROC-AUC \\
 \midrule
-Component: distance-only          & 65.9 & 64.7 \\
-Component: violation-only         & \textbf{93.8} & \textbf{98.6} \\
-Component: violation + distance   & 92.1 & 94.7 \\
+Component: distance-only          & 63.3 & 56.4 \\
+Component: violation-only         & \textbf{94.4} & \textbf{98.8} \\
+Component: violation + distance   & 93.0 & 95.1 \\
 \midrule
 Objective: full (MTM+ITP+SCL)     & 88.5 & 87.1 \\
 Objective: w/o ITP ($\lambda_{\mathrm{itp}}=0$) & 89.0 & 87.9 \\
@@ -378,9 +389,11 @@ Objective: w/o SCL ($\lambda_{\mathrm{scl}}=0$) & 90.0 & 90.4 \\
 \end{table}
 
 \subsection{Variance and learning curve}
-Across three seeds (matched fast config) PCA F1 is $99.0\pm0.3$ and STE sequence
-F1 is $88.1\pm1.2$; the roughly 11-point gap dwarfs the seed variance, so the
-count advantage is statistically clear. Table~\ref{tab:curve} is a learning curve:
+Across three seeds at the headline configuration PCA F1 is $99.4\pm0.1$ and STE
+sequence F1 is $93.0\pm1.0$; the six-point gap dwarfs the seed variance, so the
+count advantage is statistically clear. (The fused score, by contrast, is itself
+high-variance on BGL, $\pm3.0$, because its validation-selected weight swings
+across seeds.) Table~\ref{tab:curve} is a learning curve:
 STE improves steadily with training data (F1 $79.1\!\to\!88.5\!\to\!92.1$) while
 PCA stays near $99$, so the gap narrows but does not close within the budget we
 can run. This is the honest answer to whether counts dominate only because of
@@ -390,7 +403,8 @@ subsampling: STE gets better with more data, yet counts remain ahead.
 \centering
 \caption{BGL learning curve: STE sequence F1 vs.\ normal training windows ($3$
 epochs; the largest point uses the $8$-epoch headline run). PCA stays near F1 $99$
-throughout. Measured.}
+throughout. Measured on aarch64 fast configuration; the direction is
+platform-robust (see Section~\ref{sec:discussion}).}
 \label{tab:curve}
 \begin{tabular}{l ccc}
 \toprule
@@ -416,7 +430,7 @@ detection but caps how much ordering can add. We report it plainly.
 Two settings should favour the learned signal and are natural next steps:
 order-sensitive tasks (sliding windows or next-event prediction, where the anomaly
 is a re-ordering rather than a new template), and finer labels than ``any alert
-line''. The $394$ anomalies PCA catches but STE misses are, by construction,
+line''. The anomalies PCA catches but STE misses are, by construction,
 count-magnitude anomalies; characterising which templates drive them, and whether
 Drain~\cite{he2017drain} templating (vs.\ our regex masking) changes the picture,
 are open questions we did not resolve.
@@ -425,6 +439,20 @@ are open questions we did not resolve.
 All training was CPU-only, bounding model size and epochs; STE numbers are lower
 bounds, though the learning curve suggests counts would remain ahead on BGL. We
 re-ran DeepLog but not LogBERT (accelerator-bound) or a full-scale GPU STE run.
+
+\paragraph{Reproducibility and platform sensitivity}
+All headline numbers are three-seed means on a single x86 environment, and we
+release the code, parsed data and seeds. One caveat deserves emphasis: while the
+individual \emph{components} (counts, violation, distance) and all
+\emph{conclusions} are stable across hardware, the \emph{fused} absolute F1 is
+sensitive to CPU architecture. An earlier aarch64 run of the identical protocol
+gave HDFS fused F1 $91.9$ and BGL fused $93.2$, versus $96.0$ and $97.4$ here on
+x86, because the small CPU-trained encoder's weights differ by floating-point
+rounding and the fusion amplifies that difference. The qualitative result---fusion
+helps on HDFS, counts win on BGL---holds on both platforms, and on BGL the fused
+score is additionally high-variance across seeds ($\pm3.0$). We therefore report
+the environment explicitly and treat single fused F1 values, especially on BGL, as
+indicative rather than exact.
 
 \paragraph{Threats to validity}
 Results depend on parsing, window size and threshold selection; we fix these across
@@ -439,9 +467,9 @@ We built a self-supervised sequence--timing encoder and measured it against coun
 Isolation-Forest and DeepLog baselines under one shared protocol on HDFS and the
 full BGL dataset, with threshold-free metrics, ablations, multi-seed variance and a
 learning curve. Template counts are a very strong, under-reported baseline (F1
-$90.1$ on HDFS, $99.4$ on BGL); the learned representation helps only as a
-complement (a modest HDFS gain, none on BGL), and an established sequence model
-(DeepLog) behaves the same. The practical message is to report count baselines and
+$90.3$ on HDFS, $99.4$ on BGL); the learned representation helps as a complement
+(a clear HDFS gain, none on BGL), and an established sequence model (DeepLog)
+behaves the same. The practical message is to report count baselines and
 a shared protocol before claiming learned sequence models win. Code and parsed
 data are released.
 

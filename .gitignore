@@ -29,3 +29,13 @@ submission/
 **/state2.json
 **/run.done
 **/run.log
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.spl
+*.synctex.gz
+*.toc
+*.bbl
+*.blg

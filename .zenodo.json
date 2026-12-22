@@ -1,0 +1,11 @@
+{
+  "title": "logssl: Self-Supervised Sequence-Timing Model for Operational Log Anomaly Detection (code and parsed data)",
+  "description": "Code, configuration, parsed data and results for the Neurocomputing manuscript 'Do Learned Log Representations Beat Counts? A Self-Supervised Sequence-Timing Model and an Honest Evaluation on HDFS and BGL.' Self-supervised sequence-timing Transformer (STE) evaluated against PCA counts, Isolation Forest and DeepLog on HDFS and the full BGL log under one shared protocol, three seeds, on x86 CPU. IMPORTANT: replace the placeholder creator(s) with the real author name(s) before publishing the Zenodo record.",
+  "upload_type": "software",
+  "creators": [
+    { "name": "REPLACE WITH REAL AUTHOR NAME", "affiliation": "REPLACE WITH AFFILIATION" }
+  ],
+  "keywords": ["anomaly detection", "log analysis", "self-supervised learning", "transformers", "reproducibility", "baselines"],
+  "access_right": "open",
+  "license": "MIT"
+}

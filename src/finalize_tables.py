@@ -1,3 +1,6 @@
+"""Dump table-ready P/R/F1/PR-AUC/ROC-AUC (mean +/- std over seeds) for HDFS and
+BGL under the canonical run_bgl_v2 protocol. HDFS recomputed from run2 score
+arrays; BGL read from run_bgl_v2 metrics.json. Usage: python src/finalize_tables.py"""
 import json, random, numpy as np
 import data as D, baselines as B
 from sklearn.metrics import roc_auc_score, average_precision_score
@@ -8,8 +11,7 @@ def prf(n,a,t):
 def full(sn,sa,seed):
     rg=np.random.default_rng(seed);pn=rg.permutation(len(sn));pa=rg.permutation(len(sa))
     kn,ka=int(0.3*len(sn)),int(0.3*len(sa));vn,tn=pn[:kn],pn[kn:];va,ta=pa[:ka],pa[ka:]
-    svn,sva,stn,sta=sn[vn],sa[va],sn[tn],sa[ta]
-    cand=np.unique(np.concatenate([svn,sva]))
+    svn,sva,stn,sta=sn[vn],sa[va],sn[tn],sa[ta];cand=np.unique(np.concatenate([svn,sva]))
     if len(cand)>2000:cand=np.quantile(cand,np.linspace(0,1,2000))
     bt=max(cand,key=lambda t:prf(svn,sva,t)[2]);p,r,f=prf(stn,sta,bt)
     y=np.r_[np.zeros(len(stn)),np.ones(len(sta))];s=np.r_[stn,sta]
@@ -22,13 +24,12 @@ def vf1(sn,sa,seed):
     return max(prf(svn,sva,t)[2] for t in cand)
 def show(title,rows):
     print(f"\n== {title} ==")
-    for name,M in rows.items():
-        M=np.array(M);m=M.mean(0);s=M.std(0);cols=["P","R","F1","PR","ROC"]
-        print(name+": "+"  ".join(f"{c} {m[i]:.2f}±{s[i]:.2f}" for i,c in enumerate(cols)))
-# ---------- HDFS ----------
+    for n,M in rows.items():
+        M=np.array(M);m=M.mean(0);s=M.std(0)
+        print(n+": "+"  ".join(f"{c} {m[i]:.2f}±{s[i]:.2f}" for i,c in enumerate(["P","R","F1","PR","ROC"])))
 zc=lambda x,m,s:(x-m)/(s+1e-6);GI=[2,3,4,6,8].index(8)
-tr0=D.read_sessions("data/hdfs/hdfs_train");tn_=D.read_sessions("data/hdfs/hdfs_test_normal");ta_=D.read_sessions("data/hdfs/hdfs_test_abnormal")
-ve=sorted({e for s in (tr0+tn_+ta_) for e in s});Xn,Xa=B.count_matrix(tn_,ve),B.count_matrix(ta_,ve)
+tr0=D.read_sessions("data/hdfs/hdfs_train");tn=D.read_sessions("data/hdfs/hdfs_test_normal");ta=D.read_sessions("data/hdfs/hdfs_test_abnormal")
+ve=sorted({e for s in (tr0+tn+ta) for e in s});Xn,Xa=B.count_matrix(tn,ve),B.count_matrix(ta,ve)
 H={"PCA counts":[],"Isolation Forest":[],"STE sequence (viol+dist)":[],"STE + counts (fused)":[]}
 for d,seed in zip(["results_cs_hdfs","results_cs_hdfs_s1","results_cs_hdfs_s2"],[0,1,2]):
     tr=tr0[:];random.Random(seed).shuffle(tr);nv=max(1,int(0.2*len(tr)));vt,trn=tr[:nv],tr[nv:]
@@ -41,7 +42,6 @@ for d,seed in zip(["results_cs_hdfs","results_cs_hdfs_s1","results_cs_hdfs_s2"],
     bw=max(np.round(np.linspace(0,1,11),2),key=lambda w:vf1(w*zsn+(1-w)*zpn,w*zsa+(1-w)*zpa,seed))
     H["STE + counts (fused)"].append(full(bw*zsn+(1-bw)*zpn,bw*zsa+(1-bw)*zpa,seed))
 show("HDFS (3 seeds)",H)
-# ---------- BGL (read run_bgl_v2 metrics.json) ----------
 Bm={}
 for d in ["results_bglv2_cs_s0","results_bglv2_cs_s1","results_bglv2_cs_s2"]:
     res=json.load(open(f"{d}/metrics.json"))["results"]
