@@ -19,8 +19,8 @@
 
 \begin{frontmatter}
 
-\title{Do Learned Log Representations Beat Counts? A Self-Supervised
-Sequence--Timing Model and an Honest Evaluation on HDFS and BGL}
+\title{How Strong Are Count Baselines for Log Anomaly Detection?
+A Shared-Protocol Audit with a Self-Supervised Sequence--Timing Model}
 
 \author[inst1]{First A. Author\corref{cor1}}
 \ead{first.author@example.edu}
@@ -91,9 +91,10 @@ A widespread assumption is that learned sequence models supersede count
 statistics. But comparisons across papers differ in parsing, windowing,
 thresholding and evaluation, which makes the assumption hard to verify; the
 time-series community has shown such protocol differences can dominate reported
-scores~\cite{kim2022rigorous}. This paper asks a narrow, practical question:
-\emph{under one identical protocol, does a modern self-supervised sequence model
-beat a simple count baseline on standard log benchmarks?}
+scores~\cite{kim2022rigorous}. This paper asks a narrow, practical question and answers it as a measurement:
+\emph{under one identical protocol, how strong are simple count baselines, and
+does adding a self-supervised sequence--timing signal beat them on standard log
+benchmarks?}
 
 We build a self-supervised \emph{sequence--timing encoder} (STE): a Transformer
 over log-template tokens enriched with per-token occurrence-count and
@@ -119,10 +120,18 @@ counts.
 \item Ablations show ITP, SCL and the one-class distance add little; a learning
 curve shows STE improves with data but the gap to counts persists on BGL.
 \end{enumerate}
-The contribution is twofold: a compact self-supervised sequence--timing encoder,
-and a shared-protocol audit that quantifies how strong count baselines really are
-so that future ``sequence beats counts'' claims can be checked. All numbers are
-measured on commodity CPU hardware; code and parsed data are released.
+The contribution is primarily a \emph{measurement}: a shared-protocol,
+multi-seed, threshold-free audit that quantifies how strong count baselines really
+are, so that future ``sequence beats counts'' claims can be checked against a
+like-for-like reference. The STE encoder is a deliberately compact, representative
+self-supervised sequence--timing model rather than a novelty claim; reporting its
+components separately---and finding that the auxiliary objectives and the one-class
+distance add little---is itself an informative negative result. \textbf{Scope.} We
+evaluate the standard count-window benchmark setup used by prior work, on commodity
+CPU hardware by design (for accessibility and exact reproducibility). We do
+\emph{not} claim results for order-sensitive windowing, finer-grained labels, or
+accelerator-scale models, and we delimit each claim accordingly. Code, parsed data
+and a Zenodo archive are released.
 
 %% ==================================================================
 \section{Related work}
@@ -316,11 +325,11 @@ Table~\ref{tab:hdfs} shows the same overall pattern, with one informative
 difference. PCA counts reach F1 $90.3$ (ROC-AUC $98.4$). STE alone is precise but
 recall-limited (F1 $65.0$): many HDFS anomalies are count-magnitude anomalies an
 ordering model misses. Here, however, fusing the sequence signal with counts
-clearly improves over counts---in F1 ($96.0$ vs.\ $90.3$, via a large recall gain
-$83.7\!\to\!96.0$) and in both threshold-free metrics (ROC-AUC $99.4$, PR-AUC
-$96.5$ vs.\ PCA's $98.4$/$91.1$). So on HDFS---unlike BGL---the learned sequence
-signal genuinely adds value, consistent with our ``complement, not replacement''
-reading. The fusion is stable here (validation-selected $w^{\star}=0.1$ in every
+improves over counts---consistently across seeds in the threshold-free metrics
+(ROC-AUC $99.4$ vs.\ $98.4$, PR-AUC $96.5$ vs.\ $91.1$), with a larger but
+hardware-sensitive F1 margin ($96.0$ vs.\ $90.3$; see Section~\ref{sec:discussion}).
+So on HDFS---unlike BGL---the learned sequence signal adds genuine complementary
+value, consistent with our ``complement, not replacement'' reading. The fusion is stable here (validation-selected $w^{\star}=0.1$ in every
 seed), unlike the high-variance BGL fusion.
 
 \begin{table}[t]
@@ -436,9 +445,18 @@ Drain~\cite{he2017drain} templating (vs.\ our regex masking) changes the picture
 are open questions we did not resolve.
 
 \paragraph{Compute and scope}
-All training was CPU-only, bounding model size and epochs; STE numbers are lower
-bounds, though the learning curve suggests counts would remain ahead on BGL. We
-re-ran DeepLog but not LogBERT (accelerator-bound) or a full-scale GPU STE run.
+All training was CPU-only, bounding model size and epochs \emph{by design}; STE
+numbers are therefore conservative lower bounds. Two observations show this does not
+threaten the conclusions. First, on BGL the count baseline is already near-ceiling
+(F1 $99.4$, ROC-AUC $99.8$), so no detector can win by more than a fraction of a
+point there---compute is not the binding constraint on the BGL result. Second,
+benchmark studies report that deep log detectors are frequently matched by simple
+baselines on exactly these datasets~\cite{le2022howfar}, so our negative result is
+consistent with the literature rather than an artefact of scale. LogBERT belongs to
+STE's own family (masked-template self-supervision), and STE's masked-template
+(violation) component---its strongest part (BGL ROC-AUC $98.8$)---is a reasonable
+proxy for what such pretraining buys here; a direct LogBERT run under the protocol
+remains desirable future work.
 
 \paragraph{Reproducibility and platform sensitivity}
 All headline numbers are three-seed means on a single x86 environment, and we
@@ -585,6 +603,12 @@ S. Kim, K. Choi, H.-S. Choi, B. Lee, S. Yoon,
 Towards a rigorous evaluation of time-series anomaly detection,
 in: Proc.\ AAAI Conf.\ on Artificial Intelligence, Vol.\ 36(7), 2022,
 pp. 7194--7201. \url{https://doi.org/10.1609/aaai.v36i7.20680}.
+
+\bibitem{le2022howfar}
+V.-H. Le, H. Zhang,
+Log-based anomaly detection with deep learning: How far are we?,
+in: Proc.\ 44th Int.\ Conf.\ on Software Engineering (ICSE), 2022, pp. 1356--1367.
+\url{https://doi.org/10.1145/3510003.3510155}.
 
 \end{thebibliography}
 
