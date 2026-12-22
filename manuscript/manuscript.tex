@@ -287,7 +287,11 @@ normal $+$ anomalous) are split \emph{once} into a validation part ($30\%$) and 
 disjoint test part ($70\%$); this single split is shared by \emph{every} method.
 The anomaly threshold \emph{and} the fusion weight $w$ are selected on the
 validation part (maximising validation F1) and all reported numbers are computed
-on the test part, so no test labels enter threshold or $w$ selection. Threshold-free
+on the test part, so no test labels enter threshold or $w$ selection. We state plainly that this is
+\emph{supervised} calibration---the validation part consumes a small number of
+anomaly labels, as for essentially any threshold-based detector---while the
+\emph{models} are trained on normal windows only and no \emph{test} label is ever
+used for selection. Threshold-free
 metrics (PR-AUC, ROC-AUC) are computed on the test part. The same parsing,
 windowing and selection code is used for every method, so differences come from
 the \emph{signal}, not the protocol.
@@ -419,7 +423,10 @@ path-length heuristic does not separate them. PCA succeeds precisely because
 anomalies violate the low-rank correlation structure of normal count vectors,
 which reconstruction error captures. Isolation Forest is thus a poor model for
 bag-of-template-count features, and its weak numbers are informative, not a
-failure of our protocol.
+failure of our protocol. This is a property of the feature space rather than a
+tuning artefact: varying the number of trees leaves the sub-chance ROC-AUC
+essentially unchanged, because any-alert windows are not globally low-density in
+template-count space.
 
 \subsection{Ablations}
 Table~\ref{tab:abl} isolates each component (matched fast configuration). The
@@ -538,6 +545,17 @@ helps on HDFS, counts win on BGL---holds on both platforms, and on BGL the fused
 score is additionally high-variance across seeds ($\pm3.0$). We therefore report
 the environment explicitly and treat single fused F1 values, especially on BGL, as
 indicative rather than exact.
+
+\paragraph{Complexity, latency and deployment}
+Training is inexpensive: the BGL encoder converges in $8$ CPU epochs (a few minutes
+on $4$ cores), PCA and Isolation Forest fit in seconds, and LogBERT and DeepLog are
+comparable. Inference per window is a handful of masked forward passes (STE,
+LogBERT) or a single reconstruction (PCA), so every method keeps pace with log
+ingest on a CPU. We evaluate offline in batch; a streaming deployment would add a
+fixed window-buffering delay and could replace the validation-selected threshold
+with an online rule such as streaming extreme-value estimation~\cite{siffer2017spot}.
+Online detection delay and concept drift are not measured here and are left to
+future work.
 
 \paragraph{Threats to validity}
 Results depend on parsing, window size and threshold selection; we fix these across
