@@ -1,9 +1,0 @@
-{
-  "phase": "done",
-  "epochs_done": 16,
-  "splits": {
-    "cal": 971,
-    "normal": 553366,
-    "abnormal": 16838
-  }
-}

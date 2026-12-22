@@ -1,9 +1,0 @@
-{
-  "phase": "deeplog",
-  "epochs_done": 15,
-  "splits": {
-    "cal": 971,
-    "normal": 553366,
-    "abnormal": 16838
-  }
-}

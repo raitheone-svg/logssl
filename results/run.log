@@ -1,5 +1,0 @@
-[    0.0s] device: cpu
-[    1.0s] sessions: train=4855 test_normal=553366 test_abnormal=16838
-[    1.0s] vocab size: 31
-[    1.0s] pretrain on 3884 normal, hold out 971 normal for calibration
-[    1.3s] model params: 305.4k

@@ -23,3 +23,9 @@ data/
 submission/
 # OS
 .DS_Store
+
+# resumable run-state (must not be committed; points at gitignored arrays)
+**/state.json
+**/state2.json
+**/run.done
+**/run.log
