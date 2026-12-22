@@ -426,7 +426,13 @@ Table~\ref{tab:abl} isolates each component (matched fast configuration). The
 masked-template violation score is the workhorse; the one-class distance is weak
 and, when added, lowers the combined sequence score. Removing ITP or SCL does not
 reduce the sequence score at this scale---the auxiliary objectives do not help
-here. On BGL the fusion-weight sweep is flat and its validation-selected optimum
+here. The point is sharpened by LogBERT, which is in effect a plain
+masked-template Transformer without STE's count/time embeddings, ITP or SCL: it
+\emph{matches or exceeds} the full STE sequence score (BGL F1 $95.0$ vs.\ $93.0$;
+Table~\ref{tab:bgl}). STE's additional machinery therefore does not improve
+detection over basic masked-template self-supervision---the masked-template
+violation signal does the work, and the honest contribution is the audit, not the
+architecture. On BGL the fusion-weight sweep is flat and its validation-selected optimum
 swings across seeds (producing the high fused variance), i.e.\ fusion cannot
 reliably improve on counts there; on HDFS it settles at $w^\star=0.1$ and does
 improve on counts.
