@@ -1,0 +1,10 @@
+method                      P%      R%     F1%
+Ours viol(g=2)           46.20   34.87   39.74
+Ours viol(g=3)           63.79   56.63   60.00
+Ours viol(g=4)           73.97   55.32   63.30
+Ours viol(g=6)           82.56   53.99   65.29
+Ours viol(g=8)           84.87   51.19   63.86
+Ours viol(g=6)+dist      86.01   53.83   66.22
+Ours maxNLL              75.44   52.08   61.62
+PCA                      97.99   83.97   90.44
+IsolationForest           5.61   70.66   10.40

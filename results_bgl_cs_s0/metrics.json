@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "dataset": "BGL-full",
+    "with_timing": true,
+    "device": "cpu",
+    "config": {
+      "win": 100,
+      "step": 100,
+      "max_len": 100,
+      "d_model": 128,
+      "layers": 2,
+      "heads": 4,
+      "target_epochs": 8,
+      "batch": 128,
+      "train_cap": 6000,
+      "eval_cap": 6000,
+      "mask_ratio": 0.25,
+      "topg": 8,
+      "seed": 0
+    },
+    "total_windows": 47480,
+    "normal": 42677,
+    "anom": 4803,
+    "vocab": 727,
+    "train": 5400,
+    "cal": 600,
+    "eval_normal": 6000,
+    "eval_anom": 4803
+  },
+  "results": {
+    "PCA (quantitative)": {
+      "precision": 0.9888169511477339,
+      "recall": 0.9991079393398751,
+      "f1": 0.9939358083123798,
+      "tp": 3360,
+      "fp": 38,
+      "fn": 3,
+      "tn": 4162,
+      "threshold": 19848.57421875,
+      "n_eval_normal": 4200,
+      "n_eval_anom": 3363
+    },
+    "Ours sequence only": {
+      "precision": 0.9717715768981181,
+      "recall": 0.8905738923580137,
+      "f1": 0.9294026377036463,
+      "tp": 2995,
+      "fp": 87,
+      "fn": 368,
+      "tn": 4113,
+      "threshold": 2.5801387518246557,
+      "n_eval_normal": 4200,
+      "n_eval_anom": 3363
+    },
+    "Ours seq+quantitative (w=0.4)": {
+      "precision": 0.9793438639125152,
+      "recall": 0.9586678560808801,
+      "f1": 0.9688955672426747,
+      "tp": 3224,
+      "fp": 68,
+      "fn": 139,
+      "tn": 4132,
+      "threshold": 0.8846254143423041,
+      "n_eval_normal": 4200,
+      "n_eval_anom": 3363
+    }
+  }
+}
