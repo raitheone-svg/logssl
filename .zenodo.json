@@ -1,11 +1,11 @@
 {
-  "title": "logssl: Self-Supervised Sequence-Timing Model for Operational Log Anomaly Detection (code and parsed data)",
-  "description": "Code, configuration, parsed data and results for the Neurocomputing manuscript 'Do Learned Log Representations Beat Counts? A Self-Supervised Sequence-Timing Model and an Honest Evaluation on HDFS and BGL.' Self-supervised sequence-timing Transformer (STE) evaluated against PCA counts, Isolation Forest and DeepLog on HDFS and the full BGL log under one shared protocol, three seeds, on x86 CPU. IMPORTANT: replace the placeholder creator(s) with the real author name(s) before publishing the Zenodo record.",
+  "title": "logssl: A Shared-Protocol Audit of Count Baselines and a Self-Supervised Sequence-Timing Model for Log Anomaly Detection (code and parsed data)",
+  "description": "Code, configuration, parsed data and results for the Neurocomputing manuscript 'How Strong Are Count Baselines for Log Anomaly Detection? A Shared-Protocol Audit with a Self-Supervised Sequence-Timing Model.' A self-supervised sequence-timing Transformer (STE) is evaluated against PCA counts, Isolation Forest, DeepLog and LogBERT on HDFS and the full BGL log under one shared parsing/windowing/thresholding protocol, with threshold-free metrics, ablations, multi-seed (3- and 6-seed) means with 95% CIs and paired t-tests, a learning curve, a Drain parser-robustness check, and a chronological-split stress test, all on x86 CPU. IMPORTANT: replace the placeholder creator(s) with the real author name(s) before publishing the Zenodo record.",
   "upload_type": "software",
   "creators": [
     { "name": "REPLACE WITH REAL AUTHOR NAME", "affiliation": "REPLACE WITH AFFILIATION" }
   ],
-  "keywords": ["anomaly detection", "log analysis", "self-supervised learning", "transformers", "reproducibility", "baselines"],
+  "keywords": ["anomaly detection", "log analysis", "self-supervised learning", "transformers", "reproducibility", "baselines", "benchmarking"],
   "access_right": "open",
   "license": "MIT"
 }

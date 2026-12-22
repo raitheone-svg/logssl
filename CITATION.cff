@@ -1,10 +1,10 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it (and the associated paper)."
-title: "logssl: Self-Supervised Sequence-Timing Model for Log Anomaly Detection"
-abstract: "Code and parsed data for an honest, shared-protocol comparison of a self-supervised sequence-timing Transformer against count baselines on HDFS and BGL."
+title: "logssl: A shared-protocol audit of count baselines and a self-supervised sequence-timing model for log anomaly detection"
+abstract: "Code and parsed data for a shared-protocol audit of log anomaly detection: a self-supervised sequence-timing Transformer (STE) measured against PCA counts, Isolation Forest, DeepLog and LogBERT on HDFS and the full BGL log, with multi-seed significance tests, a Drain parser-robustness check and a chronological-split stress test."
 authors:
   - family-names: "REPLACE"
     given-names: "REPLACE"
 license: MIT
 repository-code: "https://github.com/raitheone-svg/logssl"
-keywords: [anomaly detection, log analysis, self-supervised learning, transformers, reproducibility]
+keywords: [anomaly detection, log analysis, self-supervised learning, transformers, reproducibility, baselines]

@@ -44,7 +44,7 @@ optionally fused with a count baseline. We evaluate it against a principal-compo
 count baseline, Isolation Forest and DeepLog under one identical parsing,
 windowing and thresholding protocol on HDFS and the full BlueGene/L (BGL) log,
 reporting threshold-based and threshold-free metrics, ablations, multi-seed
-variance and a learning curve. All numbers are means over three seeds on
+variance and a learning curve. Headline numbers are means over three seeds on
 identical commodity x86 hardware. The findings are nuanced. On HDFS the count
 baseline reaches F1 90.3 (ROC-AUC 98.4); on BGL it is near-perfect (F1 99.4,
 ROC-AUC 99.8). STE's masked-template component is strong (BGL ROC-AUC 98.8). On
@@ -56,14 +56,18 @@ auxiliary objectives and the one-class distance add little; a learning curve
 shows STE improves with data while counts stay ahead on BGL. We conclude that
 template counts are a strong, under-reported baseline on both datasets and that
 learned sequence representations are complementary---clearly helpful on HDFS, not
-dominant on BGL. Code and parsed data are released.
+dominant on BGL. Two robustness checks reinforce the audit: the ordering is
+unchanged under an independent Drain parser, while under a strict chronological
+split \emph{both} counts and the learned model fall to near-chance---evidence that
+the common random-split protocol overstates every method. Code and parsed data are
+released.
 \end{abstract}
 
 \begin{highlights}
 \item A self-supervised sequence--timing Transformer encoder for log anomaly detection.
 \item One shared protocol compares it to count, Isolation-Forest and DeepLog baselines.
 \item Template counts reach F1 90.3 (HDFS) and 99.4 (BGL) --- a strong baseline.
-\item Ablations, three-seed variance and a learning curve back an honest, nuanced result.
+\item A chronological-split stress test and six-seed significance tests support the nuanced result.
 \item All results are three-seed means on x86; code, parsed data and configs are released.
 \end{highlights}
 
@@ -120,6 +124,10 @@ high-variance), an established sequence baseline (DeepLog, F1 95.5) and the
 canonical self-supervised log model (LogBERT, F1 95.0) all trail counts.
 \item Ablations show ITP, SCL and the one-class distance add little; a learning
 curve shows STE improves with data but the gap to counts persists on BGL.
+\item Robustness checks: the ordering is stable under an independent Drain parser
+(Section~\ref{sec:discussion}), whereas a strict chronological split drops every
+method to near-chance (Section~\ref{sec:temporal}), exposing the optimism of
+random-split evaluation.
 \end{enumerate}
 The contribution is primarily a \emph{measurement}: a shared-protocol,
 multi-seed, threshold-free audit that quantifies how strong count baselines really
@@ -294,7 +302,8 @@ anomaly labels, as for essentially any threshold-based detector---while the
 used for selection. Threshold-free
 metrics (PR-AUC, ROC-AUC) are computed on the test part. The same parsing,
 windowing and selection code is used for every method, so differences come from
-the \emph{signal}, not the protocol.
+the \emph{signal}, not the protocol. As a stress test of the random split itself,
+we additionally report a strict chronological split in Section~\ref{sec:temporal}.
 
 \paragraph{Baseline configurations}
 Table~\ref{tab:baselines} lists identical-information configuration for every
@@ -309,7 +318,7 @@ method is advantaged by test-set tuning.
 \begin{table}[t]\centering
 \caption{Baseline and model configuration under the shared protocol.}
 \label{tab:baselines}
-{\small\begin{tabular}{ll}
+{\small\begin{tabular}{l p{0.66\linewidth}}
 \toprule
 Method & Configuration \\
 \midrule
@@ -469,9 +478,18 @@ Objective: w/o SCL ($\lambda_{\mathrm{scl}}=0$) & 90.0 & 90.4 \\
 \subsection{Variance and learning curve}
 Across three seeds at the headline configuration PCA F1 is $99.4\pm0.1$ and STE
 sequence F1 is $93.0\pm1.0$; the six-point gap dwarfs the seed variance, so the
-count advantage is statistically clear. (The fused score, by contrast, is itself
-high-variance on BGL, $\pm3.0$, because its validation-selected weight swings
-across seeds.) Table~\ref{tab:curve} is a learning curve:
+count advantage is statistically clear. To quantify this we ran \emph{six} seeds on
+BGL and computed $95\%$ confidence intervals and paired $t$-tests on matched seeds.
+PCA F1 is $99.4\pm0.1$ (CI $[99.2,99.5]$), versus DeepLog $95.3\pm0.2$, LogBERT
+$95.0\pm0.3$ and STE sequence $92.4\pm1.3$; the paired tests confirm PCA
+significantly exceeds every learned detector (vs.\ DeepLog $t{=}95.7$,
+$p{<}10^{-8}$; vs.\ STE sequence $t{=}14.2$, $p{<}10^{-4}$; vs.\ LogBERT
+$t{=}50.3$, $p{<}10^{-3}$). The fused score, by contrast, is \emph{not}
+significantly different from counts ($t{=}1.6$, $p{=}0.18$) and is itself
+high-variance on BGL ($\pm3.0$): on the seeds where its validation-selected weight
+collapses to $w^{\star}{=}0$ it is numerically identical to PCA, which both explains
+the variance and confirms that fusion cannot reliably improve on counts there.
+Table~\ref{tab:curve} is a learning curve:
 STE improves steadily with training data (F1 $79.1\!\to\!88.5\!\to\!92.1$) while
 PCA stays near $99$, so the gap narrows but does not close within the budget we
 can run. This is the honest answer to whether counts dominate only because of
@@ -494,6 +512,44 @@ PCA counts F1   & 98.9 & 99.3 & 99.4 \\
 \end{tabular}
 \end{table}
 
+\subsection{Chronological split: the random split flatters every method}
+\label{sec:temporal}
+The headline protocol splits the evaluation pool once at random; random splitting
+can place temporally adjacent windows in both validation and test, which the
+time-series literature warns inflates scores~\cite{kim2022rigorous}. As a stress
+test we re-evaluate BGL under a strict \emph{chronological} split: PCA and the STE
+encoder are fit on the earliest $60\%$ of windows (normal only) and every method is
+scored on the last $40\%$ ($18{,}992$ windows, $10.3\%$ anomalous), with a
+time-ordered validation/test cut. The effect is dramatic and uniform (three-seed
+means, Table~\ref{tab:temporal}): \emph{both} PCA counts and the STE sequence model
+fall to near-chance (F1 $\approx20.7$, ROC-AUC $\approx47\text{--}48$), with PR-AUC
+at the $\sim\!10\%$ base rate. Because ROC-AUC and PR-AUC are threshold-free, this
+is not a calibration artefact: under concept drift, late-period \emph{normal}
+windows contain template-count patterns unseen during training, and neither the
+reconstruction error nor the masked-template score separates them from anomalies.
+Nothing changes but the split---the same windows and features give PCA F1 $99.4$ at
+random and $20.7$ chronologically. This is the clearest evidence in the paper that
+random-split benchmarks overstate \emph{every} method, counts included, and that
+temporally honest evaluation is essential; a drift-aware protocol is the natural
+next step.
+
+\begin{table}[t]
+\centering
+\caption{BGL under a strict chronological split (fit on earliest $60\%$ normal,
+test on last $40\%$); three-seed means (\%). Both detectors collapse to near-chance,
+versus F1 $\approx99$ under the random split---isolating the optimism of random
+splitting. Measured.}
+\label{tab:temporal}
+\begin{tabular}{l ccc}
+\toprule
+Method (chronological split) & F1 & PR-AUC & ROC-AUC \\
+\midrule
+PCA counts   & 20.7 & 9.6 & 47.9 \\
+STE sequence & 20.8 & 9.3 & 46.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 %% ==================================================================
 \section{Discussion and limitations}
 \label{sec:discussion}
@@ -509,9 +565,17 @@ Two settings should favour the learned signal and are natural next steps:
 order-sensitive tasks (sliding windows or next-event prediction, where the anomaly
 is a re-ordering rather than a new template), and finer labels than ``any alert
 line''. The anomalies PCA catches but STE misses are, by construction,
-count-magnitude anomalies; characterising which templates drive them, and whether
-Drain~\cite{he2017drain} templating (vs.\ our regex masking) changes the picture,
-are open questions we did not resolve.
+count-magnitude anomalies; characterising which templates drive them is an open
+question we did not resolve.
+
+\paragraph{Parsing sensitivity}
+To test whether the result depends on our regex masking, we re-parsed the full BGL
+log with Drain~\cite{he2017drain}, an independent tree-based parser that yields a
+coarser template set ($391$ vs.\ $724$ templates), and re-ran the shared protocol.
+The ordering is unchanged: PCA counts lead (F1 $98.3$, ROC-AUC $99.7$), the STE
+sequence score trails (F1 $94.3$, ROC-AUC $96.2$), and the validation-selected
+fusion again collapses to counts ($w^{\star}{=}0$, fused F1 $98.3$). The audit's
+conclusion is therefore not an artefact of a particular parser.
 
 \paragraph{Compute and scope}
 All training was CPU-only, bounding model size and epochs \emph{by design}; STE
@@ -573,8 +637,10 @@ learning curve. Template counts are a very strong, under-reported baseline (F1
 $90.3$ on HDFS, $99.4$ on BGL); the learned representation helps as a complement
 (a clear HDFS gain, none on BGL), and an established sequence model (DeepLog)
 behaves the same. The practical message is to report count baselines and
-a shared protocol before claiming learned sequence models win. Code and parsed
-data are released.
+a shared protocol before claiming learned sequence models win---and to evaluate
+temporally: under a chronological split every method we tested falls to near-chance,
+so random-split scores should be read as optimistic. The ordering is otherwise
+stable under an independent Drain parser. Code and parsed data are released.
 
 %% ==================================================================
 \section*{CRediT authorship contribution statement}
