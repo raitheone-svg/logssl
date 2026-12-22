@@ -1,0 +1,9 @@
+{
+  "DeepLog (LSTM, next-event top-g)": {
+    "precision": 98.6,
+    "recall": 81.1,
+    "f1": 89.0,
+    "prauc": 96.7,
+    "rocauc": 97.2
+  }
+}

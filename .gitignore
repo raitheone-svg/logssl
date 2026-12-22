@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+# Virtual environments / local build caches (never pushed)
+.venv/
+.venv_*/
+venv/
+torch222/
+.piptmp/
+.piptmp2/
+wheels/
+_setup_env.log
+# Datasets (download with scripts/, do not commit)
+data/
+# Large run artifacts (keep small JSON/CSV/TXT summaries, drop big binaries)
+*.npy
+*.npz
+*.pkl
+*.pt
+*.pth
+# Packaged duplicate of manuscript/
+submission/
+# OS
+.DS_Store

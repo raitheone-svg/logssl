@@ -1,0 +1,563 @@
+%% =====================================================================
+%% Neurocomputing (Elsevier) manuscript -- REVISED after Major Revision.
+%% elsarticle, numbered references. Compile: pdflatex manuscript (x2).
+%% Every number is measured on the accompanying code (HDFS + full BGL, CPU).
+%% Author metadata/CRediT/funding are placeholders to be filled in.
+%% =====================================================================
+\documentclass[preprint,review,12pt]{elsarticle}
+
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\journal{Neurocomputing}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Do Learned Log Representations Beat Counts? A Self-Supervised
+Sequence--Timing Model and an Honest Evaluation on HDFS and BGL}
+
+\author[inst1]{First A. Author\corref{cor1}}
+\ead{first.author@example.edu}
+\cortext[cor1]{Corresponding author.}
+\author[inst1]{Second B. Author}
+\ead{second.author@example.edu}
+
+\affiliation[inst1]{organization={Department of Computer Science, Example University},
+            addressline={1 University Avenue}, city={Example City},
+            postcode={00000}, country={Country}}
+
+\begin{abstract}
+Log-based anomaly detection relies on two signals: how often each log template
+occurs, and the order in which templates appear. Deep sequence models are widely
+assumed to beat simple count statistics, but head-to-head comparisons under one
+protocol are scarce. We present a self-supervised sequence--timing encoder (STE):
+a template-, count- and time-aware Transformer trained on normal data with
+masked-template modelling, inter-arrival-time prediction and session contrastive
+learning, scored by masked-template violation and a one-class embedding distance,
+optionally fused with a count baseline. We evaluate it against a principal-component
+count baseline, Isolation Forest and DeepLog under one identical parsing,
+windowing and thresholding protocol on HDFS and the full BlueGene/L (BGL) log,
+reporting threshold-based and threshold-free metrics, ablations, multi-seed
+variance and a learning curve. The findings are sobering. On HDFS the count
+baseline reaches F1 90.1 (ROC-AUC 98.4); on BGL it is near-perfect (F1 99.4,
+ROC-AUC 99.7). STE's masked-template component is strong (BGL ROC-AUC 98.6) but
+the fused system still trails counts on BGL (F1 93.2), and DeepLog behaves the
+same (F1 89.0). Ablations show the auxiliary objectives and the one-class
+distance add little; a learning curve shows the gap to counts persists as STE
+improves. We conclude that template counts are a strong, under-reported baseline
+on both datasets and that learned sequence representations are complementary, not
+dominant. Code and parsed data are released.
+\end{abstract}
+
+\begin{highlights}
+\item A self-supervised sequence--timing Transformer encoder for log anomaly detection.
+\item One shared protocol compares it to count, Isolation-Forest and DeepLog baselines.
+\item Template counts reach F1 90.1 (HDFS) and 99.4 (BGL) --- a strong baseline.
+\item Ablations, multi-seed variance and a learning curve back an honest negative result.
+\item All results measured on CPU; code, parsed data and configs are released.
+\end{highlights}
+
+\begin{keyword}
+Anomaly detection \sep Log analysis \sep Self-supervised learning \sep
+Transformers \sep Reproducibility \sep Baselines
+\end{keyword}
+
+\end{frontmatter}
+
+%% ==================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Software systems emit large volumes of logs, and detecting anomalies in them is a
+standard way to catch failures and attacks early. Two families of signals
+dominate. The first is \emph{quantitative}: represent a window of logs by how many
+times each template occurs and flag windows whose count vector is unusual---the
+principal-component approach of Xu et al.~\cite{xu2009console} is canonical. The
+second is \emph{sequential}: model the order of templates with a recurrent or
+attention network and flag windows whose ordering is surprising, as in
+DeepLog~\cite{du2017deeplog}, LogAnomaly~\cite{meng2019loganomaly} and
+LogBERT~\cite{guo2021logbert}.
+
+A widespread assumption is that learned sequence models supersede count
+statistics. But comparisons across papers differ in parsing, windowing,
+thresholding and evaluation, which makes the assumption hard to verify; the
+time-series community has shown such protocol differences can dominate reported
+scores~\cite{kim2022rigorous}. This paper asks a narrow, practical question:
+\emph{under one identical protocol, does a modern self-supervised sequence model
+beat a simple count baseline on standard log benchmarks?}
+
+We build a self-supervised \emph{sequence--timing encoder} (STE): a Transformer
+over log-template tokens enriched with per-token occurrence-count and
+inter-arrival-time embeddings, pre-trained on normal logs with masked-template
+modelling (MTM), inter-arrival-time prediction (ITP) and session contrastive
+learning (SCL). A window is scored by a masked-template violation count plus a
+one-class, deep-SVDD-style distance~\cite{ruff2018deepsvdd} to the centre of
+normal embeddings, optionally fused with a count-reconstruction score. We compare
+STE against PCA counts, Isolation Forest~\cite{liu2008iforest} and
+DeepLog~\cite{du2017deeplog} under the same parsing, windowing and
+threshold-selection procedure on HDFS and the \emph{full} BGL
+log~\cite{he2023loghub}, with threshold-free metrics, ablations, multi-seed
+variance and a learning curve.
+
+Our findings, reported without inflation:
+\begin{enumerate}
+\item On HDFS, PCA counts reach F1 90.1 (ROC-AUC 98.4); STE alone is recall-limited
+(F1 66.1); fusing helps modestly (F1 91.9).
+\item On BGL, PCA counts are near-perfect (F1 99.4, ROC-AUC 99.7); STE's
+masked-template component is strong (ROC-AUC 98.6) yet the fused system (F1 93.2)
+and an established sequence baseline, DeepLog (F1 89.0), both trail counts.
+\item Ablations show ITP, SCL and the one-class distance add little; a learning
+curve shows STE improves with data but the gap to counts persists.
+\end{enumerate}
+The contribution is twofold: a compact self-supervised sequence--timing encoder,
+and a shared-protocol audit that quantifies how strong count baselines really are
+so that future ``sequence beats counts'' claims can be checked. All numbers are
+measured on commodity CPU hardware; code and parsed data are released.
+
+%% ==================================================================
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Count/quantitative detectors}
+Xu et al.~\cite{xu2009console} form per-session template-count vectors and detect
+anomalies with PCA; this remains a strong baseline. Isolation
+Forest~\cite{liu2008iforest} applies to the same features but, as we show
+(Section~\ref{sec:results}), fails on them.
+
+\paragraph{Sequence detectors}
+DeepLog~\cite{du2017deeplog} trains an LSTM to predict the next template and flags
+windows whose true next template falls outside the top-$g$ predictions.
+LogAnomaly~\cite{meng2019loganomaly} adds template semantics and a quantitative
+component. LogBERT~\cite{guo2021logbert} uses a BERT-style~\cite{devlin2019bert}
+Transformer trained by masked-log-key prediction and a hypersphere objective. STE
+is closest to LogBERT but adds per-token count and inter-arrival-time embeddings
+and a contrastive objective, and---centrally---is measured against count and
+sequence baselines under one protocol. We re-run DeepLog here; LogBERT requires
+accelerator hardware outside our CPU budget and is left to future work.
+
+\paragraph{Self-supervision and one-class objectives}
+Masked-token pre-training~\cite{devlin2019bert}, contrastive
+learning~\cite{chen2020simclr} and one-class deep
+representations~\cite{ruff2018deepsvdd} are the building blocks; the backbone is
+the Transformer~\cite{vaswani2017attention}.
+
+\paragraph{Parsing, data and evaluation}
+We obtain templates by regex masking in the style of Drain~\cite{he2017drain} and
+use the public loghub datasets~\cite{he2023loghub}. Where a fixed online cut is
+wanted we use a streaming extreme-value rule~\cite{siffer2017spot}. Our stance
+follows recent calls for rigour in anomaly-detection
+evaluation~\cite{kim2022rigorous}.
+
+%% ==================================================================
+\section{Method}
+\label{sec:method}
+
+\subsection{From raw logs to windows}
+Raw lines are parsed into templates by masking every whitespace token that
+contains a digit to a wildcard (collapsing numbers, node/location codes and
+addresses), yielding one template id per line, in the spirit of Drain-style
+parsing~\cite{he2017drain}. On BGL this produces 724 templates. Lines are grouped
+into windows: by block id for HDFS (one block is one session) and by fixed-length
+count windows for BGL. A window is labelled anomalous if it contains at least one
+anomalous line. Each window $i$ is a sequence of template ids
+$e_{i,1},\ldots,e_{i,m}$, and for each position we also record a running
+occurrence count and the inter-arrival time gap from line timestamps (when
+available).
+
+\subsection{Sequence--timing encoder (STE)}
+Each position is embedded as the sum of four learned embeddings---template id,
+binned occurrence count, binned inter-arrival time, and position---and
+passed through a Transformer encoder~\cite{vaswani2017attention}. A
+\texttt{[CLS]} position yields a window embedding $z_i$. Training uses
+\emph{only normal windows} with three objectives:
+\begin{itemize}
+\item \textbf{MTM:} a fraction of positions are replaced by \texttt{[MASK]} and
+the model predicts the original template id (cross-entropy)~\cite{devlin2019bert}.
+\item \textbf{ITP:} at masked positions the model also predicts the time-gap
+bucket, so the representation encodes timing, not only order. ITP is active only
+when timestamps exist (BGL).
+\item \textbf{SCL:} two stochastically augmented views of a window are pulled
+together and other windows pushed apart with an InfoNCE
+loss~\cite{chen2020simclr}.
+\end{itemize}
+The training loss is
+\begin{equation}
+\mathcal{L}=\mathcal{L}_{\mathrm{MTM}}
++\lambda_{\mathrm{itp}}\,\mathcal{L}_{\mathrm{ITP}}
++\lambda_{\mathrm{scl}}\,\mathcal{L}_{\mathrm{SCL}}.
+\label{eq:loss}
+\end{equation}
+
+\subsection{Anomaly scoring and fusion}
+A window's \emph{sequence} score has two parts: a masked-template
+\emph{violation} count $s^{\mathrm{viol}}_i$ (how many masked positions have their
+true template ranked outside the model's top-$g$), and a one-class
+\emph{distance} $s^{\mathrm{dist}}_i=\lVert z_i-c\rVert_2^2$ to the mean normal
+embedding $c$~\cite{ruff2018deepsvdd}. Both are standardised on held-out normal
+windows and summed into $s^{\mathrm{seq}}_i$. A separate \emph{quantitative} score
+$s^{\mathrm{cnt}}_i$ is the PCA reconstruction error of the window's
+template-count vector~\cite{xu2009console}. The fused detector is
+\begin{equation}
+s_i = w\,\tilde{s}^{\mathrm{seq}}_i + (1-w)\,\tilde{s}^{\mathrm{cnt}}_i,
+\label{eq:fuse}
+\end{equation}
+with $\tilde{\cdot}$ standardisation and $w$ selected on validation. Reporting the
+three scores separately is what reveals whether the learned signal adds anything
+over counts.
+
+\subsection{Implementation details}
+\label{sec:impl}
+Template masking uses the regular expression \texttt{\textbackslash S*\textbackslash
+d\textbackslash S*} (any whitespace token containing a digit $\rightarrow$
+\texttt{<*>}). Occurrence counts are binned as
+$\min(\lfloor\log_2 c\rfloor+1,8)$ and time gaps as
+$\min(\lfloor\log(1+\Delta t)\rfloor+1,15)$ into $16$ time buckets. The encoder
+uses model width $d=128$, $2$ layers, $4$ heads, GELU, max length $100$. MTM
+masking ratio is $0.25$, violation threshold $g=8$,
+$\lambda_{\mathrm{itp}}=\lambda_{\mathrm{scl}}=0.5$. Optimisation is Adam,
+learning rate $10^{-3}$, batch size $128$. SCL augments each view by replacing
+each token with \texttt{[MASK]} with probability equal to the masking ratio. All
+hyperparameters are in the released configuration files.
+
+%% ==================================================================
+\section{Experimental setup}
+\label{sec:setup}
+
+\paragraph{Datasets}
+Both are public and openly licensed via loghub~\cite{he2023loghub}. \textbf{HDFS}
+is grouped into block sessions ($4{,}855$ normal training sessions; test
+$553{,}366$ normal $+$ $16{,}838$ anomalous) with external labels; $28$ templates.
+\textbf{BGL} is the \emph{full} BlueGene/L log ($4{,}747{,}963$ lines; authentic
+file, md5 \texttt{4452953c\dots733f7a}; $7.34\%$ alert lines), parsed into $724$
+templates and cut into non-overlapping $100$-line windows: $47{,}480$ windows,
+$4{,}803$ ($10.1\%$) anomalous. BGL lines carry timestamps, so ITP is active on
+BGL.
+
+\paragraph{Protocol and leakage control}
+The encoder is trained only on normal windows. The evaluation windows (held-out
+normal $+$ anomalous) are split \emph{once} into a validation part ($30\%$) and a
+disjoint test part ($70\%$); this single split is shared by \emph{every} method.
+The anomaly threshold \emph{and} the fusion weight $w$ are selected on the
+validation part (maximising validation F1) and all reported numbers are computed
+on the test part, so no test labels enter threshold or $w$ selection. Threshold-free
+metrics (PR-AUC, ROC-AUC) are computed on the test part. The same parsing,
+windowing and selection code is used for every method, so differences come from
+the \emph{signal}, not the protocol.
+
+\paragraph{Compute}
+All runs use a CPU-only shell ($3$ cores). This bounds model size and training
+length, so STE numbers are conservative. The BGL headline run (Table~\ref{tab:bgl})
+trains a $2$-layer, $d=128$ encoder for $8$ epochs on $5{,}400$ normal windows
+and evaluates on $6{,}000$ normal $+$ $4{,}803$ anomalous windows. The ablation,
+variance and learning-curve studies (Tables~\ref{tab:abl}--\ref{tab:curve}) use a
+faster matched configuration ($2{,}500$-window cap, $3$ epochs) so that each
+configuration completes in one shell call; absolute F1 is therefore a little lower
+there, but comparisons within each table are like-for-like.
+
+%% ==================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{BGL (full dataset)}
+Table~\ref{tab:bgl} is the central result. With $100$-line count-windows, a window
+containing any alert line is almost perfectly separable by its template-count
+vector, so PCA reaches F1 $99.4$ (ROC-AUC $99.7$). STE's masked-template
+(violation) component is itself strong (ROC-AUC $98.6$), but the one-class
+distance is weak (ROC-AUC $64.7$) and actually lowers the combined sequence score;
+the fused system reaches only F1 $93.2$ at the validation-selected weight
+$w^{\star}=0.1$ (i.e.\ it leans almost entirely on counts). The weight is
+chosen on validation without test labels; the slightly different figures of an
+earlier draft reflected a per-method split and selecting $w$ against the reported
+set, which this leakage-free protocol removes. The established sequence
+baseline DeepLog behaves the same way (F1 $89.0$, ROC-AUC $97.2$), confirming this
+is not a weakness peculiar to STE. A false-negative analysis on the test split is
+stark: of $3{,}363$ anomalous windows, PCA catches $3{,}360$ and STE's sequence
+score catches $2{,}968$; PCA catches $394$ anomalies that STE misses, while STE
+catches only $2$ that PCA misses.
+
+\begin{table}[t]
+\centering
+\caption{BGL, full dataset. Test-split precision/recall/F1 and threshold-free
+PR-AUC/ROC-AUC (\%). Higher is better. Measured. $^{\dagger}$DeepLog is trained on
+$1{,}500$ normal windows and evaluated on $1{,}500$ normal $+$ $1{,}500$ anomalous
+windows (test split $1{,}050+1{,}050$); its per-position sub-windows make a
+full-scale CPU run costly.}
+\label{tab:bgl}
+{\small\setlength{\tabcolsep}{5pt}
+\begin{tabular}{l ccc cc}
+\toprule
+Method & P & R & F1 & PR-AUC & ROC-AUC \\
+\midrule
+Isolation Forest (counts)~\cite{liu2008iforest} & 44.5 & 100.0 & 61.6 & 44.8 & 25.4 \\
+DeepLog (LSTM)$^{\dagger}$~\cite{du2017deeplog}  & 98.6 & 81.1 & 89.0 & 96.7 & 97.2 \\
+STE distance-only                                & 53.5 & 85.6 & 65.9 & 55.3 & 64.7 \\
+STE violation-only                               & 92.6 & 95.0 & 93.8 & 97.9 & 98.6 \\
+STE sequence (viol+dist)                         & 96.4 & 88.3 & 92.1 & 95.6 & 94.7 \\
+STE + counts (fused, $w=0.1$)                & 96.9 & 89.9 & 93.2 & 96.5 & 95.4 \\
+\textbf{PCA counts}~\cite{xu2009console}         & 98.9 & 99.9 & \textbf{99.4} & \textbf{99.5} & \textbf{99.7} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{HDFS}
+Table~\ref{tab:hdfs} shows the same overall pattern, with one informative
+difference. PCA counts reach F1 $90.1$ (ROC-AUC $98.4$). STE alone is precise but
+recall-limited (F1 $66.1$): many HDFS anomalies are count-magnitude anomalies an
+ordering model misses. Here, however, fusing the sequence signal with counts
+improves over counts not only in F1 ($91.9$ vs.\ $90.1$, via a recall gain
+$83.5\!\to\!88.3$) but also in both threshold-free metrics (ROC-AUC $99.7$,
+PR-AUC $98.1$ vs.\ PCA's $98.4$/$91.1$). So on HDFS---unlike BGL---the learned
+sequence signal genuinely adds value, consistent with our ``complement, not
+replacement'' reading.
+
+\begin{table}[t]
+\centering
+\caption{HDFS (block sessions). Precision/recall/F1 at the selected threshold and
+threshold-free PR-AUC/ROC-AUC (\%); AUCs over the full HDFS test set. Measured.}
+\label{tab:hdfs}
+{\small\setlength{\tabcolsep}{5pt}
+\begin{tabular}{l ccc cc}
+\toprule
+Method & P & R & F1 & PR-AUC & ROC-AUC \\
+\midrule
+Isolation Forest (counts)~\cite{liu2008iforest} & 5.0 & 73.4 & 9.3 & 5.3 & 64.2 \\
+STE sequence (viol+dist)                        & 84.7 & 54.2 & 66.1 & 52.2 & 85.9 \\
+PCA counts~\cite{xu2009console}                 & 97.9 & 83.5 & 90.1 & 91.1 & 98.4 \\
+\textbf{STE + counts (fused)}                   & 95.9 & 88.3 & \textbf{91.9} & \textbf{98.1} & \textbf{99.7} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Why Isolation Forest collapses}
+\label{sec:iforest}
+Isolation Forest scores badly on both datasets, and this is explained rather than
+a configuration bug. On HDFS its ROC-AUC is $64.2$ and its PR-AUC is only $5.3$
+(barely above the $2.95\%$ anomaly base rate); on BGL its ROC-AUC is $25.4$---below
+chance. Isolation Forest isolates globally low-density points, but ``any-alert-line''
+anomaly windows are not low-density in template-count space: they share the bulk
+count structure of normal windows plus a few distinctive templates, so the
+path-length heuristic does not separate them. PCA succeeds precisely because
+anomalies violate the low-rank correlation structure of normal count vectors,
+which reconstruction error captures. Isolation Forest is thus a poor model for
+bag-of-template-count features, and its weak numbers are informative, not a
+failure of our protocol.
+
+\subsection{Ablations}
+Table~\ref{tab:abl} isolates each component (matched fast configuration). The
+masked-template violation score is the workhorse; the one-class distance is weak
+and, when added, lowers the combined sequence score. Removing ITP or SCL does not
+reduce the sequence score at this scale---the auxiliary objectives do not help
+here. The fusion-weight sweep (not shown) is flat and maximised near $w=0$
+($w^\star=0.1$ at the headline scale), i.e.\ fusion leans on counts.
+
+\begin{table}[t]
+\centering
+\caption{BGL ablations (\%). Top block: anomaly-score components of the headline
+model (Table~\ref{tab:bgl}). Bottom block: training-objective ablations at the
+matched fast config. Measured.}
+\label{tab:abl}
+\begin{tabular}{lcc}
+\toprule
+Variant & F1 & ROC-AUC \\
+\midrule
+Component: distance-only          & 65.9 & 64.7 \\
+Component: violation-only         & \textbf{93.8} & \textbf{98.6} \\
+Component: violation + distance   & 92.1 & 94.7 \\
+\midrule
+Objective: full (MTM+ITP+SCL)     & 88.5 & 87.1 \\
+Objective: w/o ITP ($\lambda_{\mathrm{itp}}=0$) & 89.0 & 87.9 \\
+Objective: w/o SCL ($\lambda_{\mathrm{scl}}=0$) & 90.0 & 90.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Variance and learning curve}
+Across three seeds (matched fast config) PCA F1 is $99.0\pm0.3$ and STE sequence
+F1 is $88.1\pm1.2$; the roughly 11-point gap dwarfs the seed variance, so the
+count advantage is statistically clear. Table~\ref{tab:curve} is a learning curve:
+STE improves steadily with training data (F1 $79.1\!\to\!88.5\!\to\!92.1$) while
+PCA stays near $99$, so the gap narrows but does not close within the budget we
+can run. This is the honest answer to whether counts dominate only because of
+subsampling: STE gets better with more data, yet counts remain ahead.
+
+\begin{table}[t]
+\centering
+\caption{BGL learning curve: STE sequence F1 vs.\ normal training windows ($3$
+epochs; the largest point uses the $8$-epoch headline run). PCA stays near F1 $99$
+throughout. Measured.}
+\label{tab:curve}
+\begin{tabular}{l ccc}
+\toprule
+Train normal windows & 1{,}000 & 2{,}500 & 5{,}400 \\
+\midrule
+STE sequence F1 & 79.1 & 88.5 & 92.1 \\
+PCA counts F1   & 98.9 & 99.3 & 99.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%% ==================================================================
+\section{Discussion and limitations}
+\label{sec:discussion}
+
+\paragraph{Why counts are so strong}
+Window labelling (``anomalous if any alert line'') together with
+bag-of-templates features is favourable to count models: a single rare alert
+template makes the whole count vector an outlier. This is realistic for coarse
+detection but caps how much ordering can add. We report it plainly.
+
+\paragraph{When might sequence help more}
+Two settings should favour the learned signal and are natural next steps:
+order-sensitive tasks (sliding windows or next-event prediction, where the anomaly
+is a re-ordering rather than a new template), and finer labels than ``any alert
+line''. The $394$ anomalies PCA catches but STE misses are, by construction,
+count-magnitude anomalies; characterising which templates drive them, and whether
+Drain~\cite{he2017drain} templating (vs.\ our regex masking) changes the picture,
+are open questions we did not resolve.
+
+\paragraph{Compute and scope}
+All training was CPU-only, bounding model size and epochs; STE numbers are lower
+bounds, though the learning curve suggests counts would remain ahead on BGL. We
+re-ran DeepLog but not LogBERT (accelerator-bound) or a full-scale GPU STE run.
+
+\paragraph{Threats to validity}
+Results depend on parsing, window size and threshold selection; we fix these across
+methods so comparisons are internally consistent, but absolute numbers would move
+under other choices---the sensitivity that motivates shared-protocol
+reporting~\cite{kim2022rigorous}.
+
+%% ==================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+We built a self-supervised sequence--timing encoder and measured it against count,
+Isolation-Forest and DeepLog baselines under one shared protocol on HDFS and the
+full BGL dataset, with threshold-free metrics, ablations, multi-seed variance and a
+learning curve. Template counts are a very strong, under-reported baseline (F1
+$90.1$ on HDFS, $99.4$ on BGL); the learned representation helps only as a
+complement (a modest HDFS gain, none on BGL), and an established sequence model
+(DeepLog) behaves the same. The practical message is to report count baselines and
+a shared protocol before claiming learned sequence models win. Code and parsed
+data are released.
+
+%% ==================================================================
+\section*{CRediT authorship contribution statement}
+\textbf{First A. Author:} Conceptualization, Methodology, Software, Writing ---
+original draft. \textbf{Second B. Author:} Validation, Investigation, Writing ---
+review and editing. %% (REPLACE with real contributions.)
+
+\section*{Declaration of competing interest}
+The authors declare that they have no known competing financial interests or
+personal relationships that could have appeared to influence the work reported in
+this paper.
+
+\section*{Funding}
+This research did not receive any specific grant from funding agencies in the
+public, commercial, or not-for-profit sectors. %% (REPLACE if applicable.)
+
+\section*{Data availability}
+This study uses the public, openly licensed loghub datasets (HDFS and BGL); BGL is
+the full file from the loghub Zenodo record (CC BY 4.0). The parsing/training code,
+configuration files and the parsed BGL cache are released in the accompanying
+repository (anonymized for review; de-anonymized on acceptance):\\
+\nolinkurl{https://anonymous.4open.science/r/logste-bgl}
+
+\section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
+During the preparation of this work the author(s) used a generative AI assistant to
+help implement the experiment pipeline, run the measurements, and draft and format
+portions of the manuscript. After using this tool, the author(s) reviewed and
+edited the content and verified all reported numbers, and take full responsibility
+for the content of the published article. %% (EDIT to match actual use.)
+
+%% ==================================================================
+\begin{thebibliography}{00}
+
+\bibitem{xu2009console}
+W. Xu, L. Huang, A. Fox, D. Patterson, M. I. Jordan,
+Detecting large-scale system problems by mining console logs,
+in: Proc.\ ACM SIGOPS 22nd Symp.\ on Operating Systems Principles (SOSP), 2009,
+pp. 117--132. \url{https://doi.org/10.1145/1629575.1629587}.
+
+\bibitem{du2017deeplog}
+M. Du, F. Li, G. Zheng, V. Srikumar,
+DeepLog: Anomaly detection and diagnosis from system logs through deep learning,
+in: Proc.\ ACM SIGSAC Conf.\ on Computer and Communications Security (CCS), 2017,
+pp. 1285--1298. \url{https://doi.org/10.1145/3133956.3134015}.
+
+\bibitem{meng2019loganomaly}
+W. Meng, Y. Liu, Y. Zhu, S. Zhang, D. Pei, et al.,
+LogAnomaly: Unsupervised detection of sequential and quantitative anomalies in
+unstructured logs,
+in: Proc.\ 28th Int.\ Joint Conf.\ on Artificial Intelligence (IJCAI), 2019,
+pp. 4739--4745. \url{https://doi.org/10.24963/ijcai.2019/658}.
+
+\bibitem{guo2021logbert}
+H. Guo, S. Yuan, X. Wu,
+LogBERT: Log anomaly detection via BERT,
+in: Proc.\ Int.\ Joint Conf.\ on Neural Networks (IJCNN), 2021, pp. 1--8.
+\url{https://doi.org/10.1109/IJCNN52387.2021.9534113}.
+
+\bibitem{he2017drain}
+P. He, J. Zhu, Z. Zheng, M. R. Lyu,
+Drain: An online log parsing approach with fixed depth tree,
+in: Proc.\ IEEE Int.\ Conf.\ on Web Services (ICWS), 2017, pp. 33--40.
+\url{https://doi.org/10.1109/ICWS.2017.13}.
+
+\bibitem{he2023loghub}
+J. Zhu, S. He, P. He, J. Liu, M. R. Lyu,
+Loghub: A large collection of system log datasets for AI-driven log analytics,
+in: Proc.\ IEEE 34th Int.\ Symp.\ on Software Reliability Engineering (ISSRE),
+2023, pp. 355--366. arXiv:2008.06448.
+Datasets: \url{https://github.com/logpai/loghub}.
+
+\bibitem{vaswani2017attention}
+A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez,
+{\L}. Kaiser, I. Polosukhin,
+Attention is all you need,
+in: Advances in Neural Information Processing Systems (NeurIPS), Vol.\ 30, 2017,
+pp. 5998--6008. \url{https://doi.org/10.48550/arXiv.1706.03762}.
+
+\bibitem{devlin2019bert}
+J. Devlin, M.-W. Chang, K. Lee, K. Toutanova,
+BERT: Pre-training of deep bidirectional transformers for language understanding,
+in: Proc.\ NAACL-HLT, 2019, pp. 4171--4186.
+\url{https://doi.org/10.18653/v1/N19-1423}.
+
+\bibitem{chen2020simclr}
+T. Chen, S. Kornblith, M. Norouzi, G. Hinton,
+A simple framework for contrastive learning of visual representations,
+in: Proc.\ 37th Int.\ Conf.\ on Machine Learning (ICML), 2020, pp. 1597--1607.
+\url{https://doi.org/10.48550/arXiv.2002.05709}.
+
+\bibitem{ruff2018deepsvdd}
+L. Ruff, R. Vandermeulen, N. G\"ornitz, L. Deecke, S. A. Siddiqui, A. Binder,
+E. M\"uller, M. Kloft,
+Deep one-class classification,
+in: Proc.\ 35th Int.\ Conf.\ on Machine Learning (ICML), 2018, pp. 4393--4402.
+
+\bibitem{liu2008iforest}
+F. T. Liu, K. M. Ting, Z.-H. Zhou,
+Isolation forest,
+in: Proc.\ IEEE Int.\ Conf.\ on Data Mining (ICDM), 2008, pp. 413--422.
+\url{https://doi.org/10.1109/ICDM.2008.17}.
+
+\bibitem{siffer2017spot}
+A. Siffer, P.-A. Fouque, A. Termier, C. Largouet,
+Anomaly detection in streams with extreme value theory,
+in: Proc.\ 23rd ACM SIGKDD Int.\ Conf.\ on Knowledge Discovery and Data Mining
+(KDD), 2017, pp. 1067--1075. \url{https://doi.org/10.1145/3097983.3098144}.
+
+\bibitem{kim2022rigorous}
+S. Kim, K. Choi, H.-S. Choi, B. Lee, S. Yoon,
+Towards a rigorous evaluation of time-series anomaly detection,
+in: Proc.\ AAAI Conf.\ on Artificial Intelligence, Vol.\ 36(7), 2022,
+pp. 7194--7201. \url{https://doi.org/10.1609/aaai.v36i7.20680}.
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,48 @@
+{
+  "meta": {
+    "dataset": "BGL",
+    "windows": 1000,
+    "win": 20,
+    "with_timing": true,
+    "device": "cpu",
+    "vocab": 11
+  },
+  "results": {
+    "PCA (quantitative)": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 45,
+      "fp": 0,
+      "fn": 0,
+      "tn": 263,
+      "threshold": 999999995904.0,
+      "n_eval_normal": 263,
+      "n_eval_anom": 45
+    },
+    "Ours sequence only": {
+      "precision": 1.0,
+      "recall": 0.4444444444444444,
+      "f1": 0.6153846153846153,
+      "tp": 20,
+      "fp": 0,
+      "fn": 25,
+      "tn": 263,
+      "threshold": 999999.4161624537,
+      "n_eval_normal": 263,
+      "n_eval_anom": 45
+    },
+    "Ours seq+quantitative (w=0.4)": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 45,
+      "fp": 0,
+      "fn": 0,
+      "tn": 263,
+      "threshold": 5.999997157061427e+17,
+      "n_eval_normal": 263,
+      "n_eval_anom": 45
+    }
+  }
+}

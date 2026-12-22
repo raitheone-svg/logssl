@@ -1,0 +1,153 @@
+{
+  "meta": {
+    "dataset": "BGL-full",
+    "with_timing": true,
+    "device": "cpu",
+    "config": {
+      "win": 100,
+      "step": 100,
+      "max_len": 100,
+      "d_model": 128,
+      "layers": 2,
+      "heads": 4,
+      "target_epochs": 3,
+      "batch": 128,
+      "lr": 0.001,
+      "mask_ratio": 0.25,
+      "lam_itp": 0.5,
+      "lam_scl": 0.5,
+      "topg": 8,
+      "train_cap": 2500,
+      "eval_cap": 2500,
+      "seed": 0
+    },
+    "total_windows": 47480,
+    "normal": 42677,
+    "anom": 4803,
+    "vocab": 727,
+    "train": 2250,
+    "cal": 250,
+    "eval_normal": 2500,
+    "eval_anom": 2500
+  },
+  "results": {
+    "PCA (counts)": {
+      "precision": 98.5,
+      "recall": 100.0,
+      "f1": 99.3,
+      "prauc": 99.2,
+      "rocauc": 99.5,
+      "n_test_normal": 1750,
+      "n_test_anom": 1750
+    },
+    "IsolationForest (counts)": {
+      "precision": 50.0,
+      "recall": 100.0,
+      "f1": 66.7,
+      "prauc": 43.6,
+      "rocauc": 8.0,
+      "n_test_normal": 1750,
+      "n_test_anom": 1750
+    },
+    "STE violation-only": {
+      "precision": 93.3,
+      "recall": 85.0,
+      "f1": 89.0,
+      "prauc": 91.7,
+      "rocauc": 94.5,
+      "n_test_normal": 1750,
+      "n_test_anom": 1750
+    },
+    "STE distance-only": {
+      "precision": 59.2,
+      "recall": 87.9,
+      "f1": 70.7,
+      "prauc": 44.5,
+      "rocauc": 48.9,
+      "n_test_normal": 1750,
+      "n_test_anom": 1750
+    },
+    "STE sequence (viol+dist)": {
+      "precision": 91.9,
+      "recall": 85.4,
+      "f1": 88.5,
+      "prauc": 84.5,
+      "rocauc": 87.1,
+      "n_test_normal": 1750,
+      "n_test_anom": 1750
+    },
+    "STE+counts fused (w=0.0, val-selected)": {
+      "precision": 98.5,
+      "recall": 100.0,
+      "f1": 99.3,
+      "prauc": 99.2,
+      "rocauc": 99.5,
+      "n_test_normal": 1750,
+      "n_test_anom": 1750
+    }
+  },
+  "w_sweep": [
+    {
+      "w": 0.0,
+      "val_f1": 98.9,
+      "test_f1": 99.3
+    },
+    {
+      "w": 0.1,
+      "val_f1": 94.0,
+      "test_f1": 93.7
+    },
+    {
+      "w": 0.2,
+      "val_f1": 93.9,
+      "test_f1": 93.6
+    },
+    {
+      "w": 0.3,
+      "val_f1": 93.9,
+      "test_f1": 93.6
+    },
+    {
+      "w": 0.4,
+      "val_f1": 93.9,
+      "test_f1": 93.6
+    },
+    {
+      "w": 0.5,
+      "val_f1": 93.8,
+      "test_f1": 93.4
+    },
+    {
+      "w": 0.6,
+      "val_f1": 92.7,
+      "test_f1": 92.3
+    },
+    {
+      "w": 0.7,
+      "val_f1": 92.1,
+      "test_f1": 91.4
+    },
+    {
+      "w": 0.8,
+      "val_f1": 91.4,
+      "test_f1": 90.7
+    },
+    {
+      "w": 0.9,
+      "val_f1": 90.9,
+      "test_f1": 90.2
+    },
+    {
+      "w": 1.0,
+      "val_f1": 88.5,
+      "test_f1": 88.5
+    }
+  ],
+  "fn_overlap": {
+    "test_anom": 1750,
+    "pca_caught": 1750,
+    "seq_caught": 1494,
+    "pca_caught_seq_missed": 256,
+    "seq_caught_pca_missed": 0
+  }
+}

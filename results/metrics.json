@@ -1,0 +1,114 @@
+{
+  "meta": {
+    "dataset": "HDFS (logdeep preprocessed, public, non-licensed)",
+    "vocab": 31,
+    "n_train": 4855,
+    "n_test_normal": 553366,
+    "n_test_abnormal": 16838,
+    "device": "cpu",
+    "params_k": 305.4,
+    "epochs": 15,
+    "max_len": 50,
+    "d_model": 128,
+    "eval_protocol": "threshold chosen on 30% val split (normal+abnormal), reported on 70% eval split; full test set",
+    "note": "Timing/ITP objective disabled (this public split has no timestamps). LogAnomaly/LogBERT not run (need official code)."
+  },
+  "results": {
+    "Ours (MTM+SCL+dist)": {
+      "precision": 0.5414447630752424,
+      "recall": 0.33638754560108597,
+      "f1": 0.41496598639455784,
+      "tp": 3965,
+      "fp": 3358,
+      "fn": 7822,
+      "tn": 383999,
+      "threshold": 3.0786048381403606,
+      "n_eval_normal": 387357,
+      "n_eval_anom": 11787
+    },
+    "Ours (MTM only)": {
+      "precision": 0.6044680167148827,
+      "recall": 0.3190803427504878,
+      "f1": 0.4176800488644567,
+      "tp": 3761,
+      "fp": 2461,
+      "fn": 8026,
+      "tn": 384896,
+      "threshold": 1.8129607864831168,
+      "n_eval_normal": 387357,
+      "n_eval_anom": 11787
+    },
+    "Ours (dist only)": {
+      "precision": 0.056901363132916286,
+      "recall": 0.780181555951472,
+      "f1": 0.10606689734717417,
+      "tp": 9196,
+      "fp": 152417,
+      "fn": 2591,
+      "tn": 234940,
+      "threshold": 108.99801632688903,
+      "n_eval_normal": 387357,
+      "n_eval_anom": 11787
+    },
+    "PCA": {
+      "precision": 0.9793034825870647,
+      "recall": 0.8349876983116993,
+      "f1": 0.9014058707697944,
+      "tp": 9842,
+      "fp": 208,
+      "fn": 1945,
+      "tn": 387149,
+      "threshold": 81.45484161376953,
+      "n_eval_normal": 387357,
+      "n_eval_anom": 11787
+    },
+    "IsolationForest": {
+      "precision": 0.04959596538483581,
+      "recall": 0.7341986934758632,
+      "f1": 0.09291538944689898,
+      "tp": 8654,
+      "fp": 165836,
+      "fn": 3133,
+      "tn": 221521,
+      "threshold": 0.457466033979893,
+      "n_eval_normal": 387357,
+      "n_eval_anom": 11787
+    },
+    "Ours (viol)": {
+      "precision": 0.8523939808481532,
+      "recall": 0.5286332400101807,
+      "f1": 0.6525632298266745,
+      "tp": 6231,
+      "fp": 1079,
+      "fn": 5556,
+      "tn": 386278,
+      "threshold": 1.0,
+      "n_eval_normal": 387357,
+      "n_eval_anom": 11787
+    },
+    "Ours (maxNLL)": {
+      "precision": 0.7874390091329914,
+      "recall": 0.5339781114787477,
+      "f1": 0.6364004044489383,
+      "tp": 6294,
+      "fp": 1699,
+      "fn": 5493,
+      "tn": 385658,
+      "threshold": 8.458894922352838,
+      "n_eval_normal": 387357,
+      "n_eval_anom": 11787
+    },
+    "Ours (viol+dist)": {
+      "precision": 0.8664531402311656,
+      "recall": 0.5278696869432425,
+      "f1": 0.6560522986081821,
+      "tp": 6222,
+      "fp": 959,
+      "fn": 5565,
+      "tn": 386398,
+      "threshold": 10.107690904119355,
+      "n_eval_normal": 387357,
+      "n_eval_anom": 11787
+    }
+  }
+}

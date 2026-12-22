@@ -1,0 +1,102 @@
+{
+  "meta": {
+    "dataset": "HDFS (logdeep preprocessed, public)",
+    "vocab": 26,
+    "n_train": 300,
+    "n_test_normal": 400,
+    "n_test_abnormal": 200,
+    "device": "cpu",
+    "params_k": 304.1,
+    "config": {
+      "data": "../data/_smoke",
+      "out": "../results/_smoke",
+      "max_len": 50,
+      "d_model": 128,
+      "layers": 2,
+      "heads": 4,
+      "epochs": 2,
+      "batch": 64,
+      "lr": 0.001,
+      "mask_ratio": 0.2,
+      "alpha": 0.5,
+      "lam_scl": 0.5,
+      "seed": 0,
+      "run_deeplog": 1
+    },
+    "note": "ITP/time objective disabled: this public split has no timestamps. LogAnomaly/LogBERT not run here (need official code); cite from literature."
+  },
+  "results": {
+    "Ours (MTM+SCL+dist)": {
+      "precision": 0.5950920245398773,
+      "recall": 0.6928571428571428,
+      "f1": 0.6402640264026404,
+      "tp": 97,
+      "fp": 66,
+      "fn": 43,
+      "tn": 214,
+      "threshold": 0.5070688157275125,
+      "n_eval_normal": 280,
+      "n_eval_anom": 140
+    },
+    "Ours (MTM only)": {
+      "precision": 0.574585635359116,
+      "recall": 0.7428571428571429,
+      "f1": 0.64797507788162,
+      "tp": 104,
+      "fp": 77,
+      "fn": 36,
+      "tn": 203,
+      "threshold": 1.8968780040740967,
+      "n_eval_normal": 280,
+      "n_eval_anom": 140
+    },
+    "Ours (dist only)": {
+      "precision": 0.7865168539325843,
+      "recall": 0.5,
+      "f1": 0.611353711790393,
+      "tp": 70,
+      "fp": 19,
+      "fn": 70,
+      "tn": 261,
+      "threshold": 28.339754104614258,
+      "n_eval_normal": 280,
+      "n_eval_anom": 140
+    },
+    "PCA": {
+      "precision": 0.9849624060150376,
+      "recall": 0.9357142857142857,
+      "f1": 0.9597069597069596,
+      "tp": 131,
+      "fp": 2,
+      "fn": 9,
+      "tn": 278,
+      "threshold": 5.552298545837402,
+      "n_eval_normal": 280,
+      "n_eval_anom": 140
+    },
+    "IsolationForest": {
+      "precision": 0.5226130653266332,
+      "recall": 0.7428571428571429,
+      "f1": 0.6135693215339233,
+      "tp": 104,
+      "fp": 95,
+      "fn": 36,
+      "tn": 185,
+      "threshold": 0.454187642197553,
+      "n_eval_normal": 280,
+      "n_eval_anom": 140
+    },
+    "DeepLog": {
+      "precision": 0.6015037593984962,
+      "recall": 0.5714285714285714,
+      "f1": 0.586080586080586,
+      "tp": 80,
+      "fp": 53,
+      "fn": 60,
+      "tn": 227,
+      "threshold": 1.0,
+      "n_eval_normal": 280,
+      "n_eval_anom": 140
+    }
+  }
+}

@@ -1,0 +1,9 @@
+method                      P%      R%     F1%
+Ours (MTM+SCL+dist)      54.14   33.64   41.50
+Ours (MTM only)          60.45   31.91   41.77
+Ours (dist only)          5.69   78.02   10.61
+PCA                      97.93   83.50   90.14
+IsolationForest           4.96   73.42    9.29
+Ours (viol)              85.24   52.86   65.26
+Ours (maxNLL)            78.74   53.40   63.64
+Ours (viol+dist)         86.65   52.79   65.61

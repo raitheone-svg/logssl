@@ -1,0 +1,181 @@
+method,recall,precision
+PCA (quantitative),1.00000,0.02953
+PCA (quantitative),1.00000,0.02953
+PCA (quantitative),1.00000,0.02953
+PCA (quantitative),1.00000,0.02953
+PCA (quantitative),1.00000,0.02953
+PCA (quantitative),1.00000,0.02953
+PCA (quantitative),1.00000,0.02953
+PCA (quantitative),1.00000,0.02953
+PCA (quantitative),1.00000,0.02953
+PCA (quantitative),1.00000,0.02953
+PCA (quantitative),1.00000,0.03555
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99881,0.03559
+PCA (quantitative),0.99335,0.09583
+PCA (quantitative),0.99335,0.09583
+PCA (quantitative),0.96763,0.10460
+PCA (quantitative),0.96496,0.10926
+PCA (quantitative),0.94435,0.11504
+PCA (quantitative),0.94435,0.11504
+PCA (quantitative),0.94435,0.13362
+PCA (quantitative),0.94435,0.13362
+PCA (quantitative),0.94115,0.16394
+PCA (quantitative),0.94115,0.16600
+PCA (quantitative),0.94115,0.16600
+PCA (quantitative),0.94109,0.21567
+PCA (quantitative),0.93907,0.26882
+PCA (quantitative),0.93907,0.26882
+PCA (quantitative),0.92891,0.38040
+PCA (quantitative),0.92891,0.38040
+PCA (quantitative),0.89274,0.77505
+PCA (quantitative),0.83650,0.98366
+PCA (quantitative),0.00012,1.00000
+Ours (sequence only),1.00000,0.02953
+Ours (sequence only),1.00000,0.02955
+Ours (sequence only),1.00000,0.02955
+Ours (sequence only),1.00000,0.02955
+Ours (sequence only),1.00000,0.02955
+Ours (sequence only),1.00000,0.03226
+Ours (sequence only),1.00000,0.03229
+Ours (sequence only),1.00000,0.03229
+Ours (sequence only),1.00000,0.03229
+Ours (sequence only),1.00000,0.03229
+Ours (sequence only),1.00000,0.03229
+Ours (sequence only),1.00000,0.03579
+Ours (sequence only),1.00000,0.03579
+Ours (sequence only),1.00000,0.03725
+Ours (sequence only),1.00000,0.03725
+Ours (sequence only),1.00000,0.03725
+Ours (sequence only),1.00000,0.03725
+Ours (sequence only),1.00000,0.03725
+Ours (sequence only),1.00000,0.03725
+Ours (sequence only),1.00000,0.03725
+Ours (sequence only),1.00000,0.03725
+Ours (sequence only),1.00000,0.03725
+Ours (sequence only),1.00000,0.04709
+Ours (sequence only),0.99994,0.04836
+Ours (sequence only),0.99976,0.04941
+Ours (sequence only),0.99970,0.05073
+Ours (sequence only),0.99875,0.05264
+Ours (sequence only),0.99739,0.05414
+Ours (sequence only),0.98563,0.05500
+Ours (sequence only),0.97589,0.05660
+Ours (sequence only),0.96870,0.05667
+Ours (sequence only),0.95445,0.05938
+Ours (sequence only),0.95207,0.06014
+Ours (sequence only),0.95083,0.06365
+Ours (sequence only),0.95029,0.06382
+Ours (sequence only),0.95029,0.06382
+Ours (sequence only),0.94797,0.07048
+Ours (sequence only),0.94797,0.07048
+Ours (sequence only),0.86305,0.07160
+Ours (sequence only),0.76238,0.06641
+Ours (sequence only),0.76048,0.06699
+Ours (sequence only),0.76048,0.06699
+Ours (sequence only),0.76048,0.06699
+Ours (sequence only),0.67769,0.07379
+Ours (sequence only),0.60185,0.06991
+Ours (sequence only),0.56361,0.06986
+Ours (sequence only),0.56283,0.07524
+Ours (sequence only),0.56129,0.08113
+Ours (sequence only),0.56052,0.08532
+Ours (sequence only),0.56052,0.08532
+Ours (sequence only),0.55975,0.10836
+Ours (sequence only),0.55796,0.11936
+Ours (sequence only),0.55630,0.13823
+Ours (sequence only),0.55482,0.16108
+Ours (sequence only),0.55012,0.18031
+Ours (sequence only),0.54846,0.23883
+Ours (sequence only),0.54555,0.31670
+Ours (sequence only),0.54217,0.47169
+Ours (sequence only),0.48379,0.83902
+Ours (sequence only),0.00006,1.00000
+Ours (seq + quantitative),1.00000,0.02953
+Ours (seq + quantitative),1.00000,0.02955
+Ours (seq + quantitative),1.00000,0.02955
+Ours (seq + quantitative),1.00000,0.02955
+Ours (seq + quantitative),1.00000,0.02955
+Ours (seq + quantitative),1.00000,0.03226
+Ours (seq + quantitative),1.00000,0.03229
+Ours (seq + quantitative),1.00000,0.03229
+Ours (seq + quantitative),1.00000,0.03229
+Ours (seq + quantitative),1.00000,0.03229
+Ours (seq + quantitative),1.00000,0.03229
+Ours (seq + quantitative),1.00000,0.03579
+Ours (seq + quantitative),1.00000,0.03579
+Ours (seq + quantitative),1.00000,0.03725
+Ours (seq + quantitative),1.00000,0.03725
+Ours (seq + quantitative),1.00000,0.03725
+Ours (seq + quantitative),1.00000,0.03725
+Ours (seq + quantitative),1.00000,0.03725
+Ours (seq + quantitative),1.00000,0.03725
+Ours (seq + quantitative),1.00000,0.03725
+Ours (seq + quantitative),1.00000,0.03725
+Ours (seq + quantitative),1.00000,0.03725
+Ours (seq + quantitative),1.00000,0.04709
+Ours (seq + quantitative),1.00000,0.04836
+Ours (seq + quantitative),1.00000,0.04934
+Ours (seq + quantitative),1.00000,0.05063
+Ours (seq + quantitative),1.00000,0.05279
+Ours (seq + quantitative),1.00000,0.05429
+Ours (seq + quantitative),1.00000,0.05618
+Ours (seq + quantitative),0.99768,0.05794
+Ours (seq + quantitative),0.99768,0.05991
+Ours (seq + quantitative),0.99679,0.06192
+Ours (seq + quantitative),0.99679,0.06410
+Ours (seq + quantitative),0.99673,0.06617
+Ours (seq + quantitative),0.99673,0.06617
+Ours (seq + quantitative),0.99667,0.07234
+Ours (seq + quantitative),0.99667,0.07234
+Ours (seq + quantitative),0.99525,0.07866
+Ours (seq + quantitative),0.99406,0.08246
+Ours (seq + quantitative),0.99406,0.08418
+Ours (seq + quantitative),0.99406,0.08418
+Ours (seq + quantitative),0.99406,0.08418
+Ours (seq + quantitative),0.99400,0.10168
+Ours (seq + quantitative),0.99359,0.10782
+Ours (seq + quantitative),0.99347,0.11401
+Ours (seq + quantitative),0.99341,0.12261
+Ours (seq + quantitative),0.99311,0.13258
+Ours (seq + quantitative),0.99311,0.13450
+Ours (seq + quantitative),0.99311,0.13450
+Ours (seq + quantitative),0.99311,0.17298
+Ours (seq + quantitative),0.99311,0.19103
+Ours (seq + quantitative),0.99311,0.21623
+Ours (seq + quantitative),0.99311,0.23701
+Ours (seq + quantitative),0.99311,0.28809
+Ours (seq + quantitative),0.99311,0.34603
+Ours (seq + quantitative),0.99311,0.43047
+Ours (seq + quantitative),0.99305,0.55899
+Ours (seq + quantitative),0.99216,0.86416
+Ours (seq + quantitative),0.57109,0.99411
+Ours (seq + quantitative),0.00006,1.00000

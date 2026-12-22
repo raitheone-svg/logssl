@@ -1,0 +1,8 @@
+HDFS results (real run)
+method                         P       R      F1
+Ours (MTM+SCL+dist)        59.51   69.29   64.03
+Ours (MTM only)            57.46   74.29   64.80
+Ours (dist only)           78.65   50.00   61.14
+PCA                        98.50   93.57   95.97
+IsolationForest            52.26   74.29   61.36
+DeepLog                    60.15   57.14   58.61
