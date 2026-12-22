@@ -49,7 +49,8 @@ identical commodity x86 hardware. The findings are nuanced. On HDFS the count
 baseline reaches F1 90.3 (ROC-AUC 98.4); on BGL it is near-perfect (F1 99.4,
 ROC-AUC 99.8). STE's masked-template component is strong (BGL ROC-AUC 98.8). On
 BGL the fused system does not beat counts (F1 97.4, and high-variance, $\pm3.0$
-across seeds) and neither does DeepLog (F1 95.5); on HDFS, however, fusing the
+across seeds) and neither does DeepLog (F1 95.5) nor LogBERT (F1 95.0, the canonical
+self-supervised log model); on HDFS, however, fusing the
 sequence signal with counts does help (F1 96.0 vs.\ 90.3). Ablations show the
 auxiliary objectives and the one-class distance add little; a learning curve
 shows STE improves with data while counts stay ahead on BGL. We conclude that
@@ -115,8 +116,8 @@ Our findings, reported without inflation:
 (F1 65.0); fusing with counts clearly helps (F1 96.0, ROC-AUC 99.4).
 \item On BGL, PCA counts are near-perfect (F1 99.4, ROC-AUC 99.8); STE's
 masked-template component is strong (ROC-AUC 98.8) yet the fused system (F1 97.4,
-high-variance) and an established sequence baseline, DeepLog (F1 95.5), both trail
-counts.
+high-variance), an established sequence baseline (DeepLog, F1 95.5) and the
+canonical self-supervised log model (LogBERT, F1 95.0) all trail counts.
 \item Ablations show ITP, SCL and the one-class distance add little; a learning
 curve shows STE improves with data but the gap to counts persists on BGL.
 \end{enumerate}
@@ -151,8 +152,8 @@ component. LogBERT~\cite{guo2021logbert} uses a BERT-style~\cite{devlin2019bert}
 Transformer trained by masked-log-key prediction and a hypersphere objective. STE
 is closest to LogBERT but adds per-token count and inter-arrival-time embeddings
 and a contrastive objective, and---centrally---is measured against count and
-sequence baselines under one protocol. We re-run DeepLog here; LogBERT requires
-accelerator hardware outside our CPU budget and is left to future work.
+sequence baselines under one protocol. We re-run both DeepLog and LogBERT here under the shared protocol at matched
+CPU scale.
 
 \paragraph{Self-supervision and one-class objectives}
 Masked-token pre-training~\cite{devlin2019bert}, contrastive
@@ -252,6 +253,34 @@ templates and cut into non-overlapping $100$-line windows: $47{,}480$ windows,
 $4{,}803$ ($10.1\%$) anomalous. BGL lines carry timestamps, so ITP is active on
 BGL.
 
+\paragraph{Dataset accounting (BGL)}
+Table~\ref{tab:accounting} reconciles how the full BGL window population becomes
+train/validation/test, addressing the figures used below. The $47{,}480$
+non-overlapping $100$-line windows comprise $42{,}677$ normal and $4{,}803$
+anomalous windows. The encoder trains on $5{,}000$ normal windows (a uniform random
+sample; the cap keeps each CPU run within budget and is well past where the
+learning curve plateaus, Table~\ref{tab:curve}). Evaluation uses a held-out
+$6{,}000$ normal plus all $4{,}803$ anomalous windows ($10{,}803$ total), split once
+$30/70$ into validation ($1{,}800$ normal $+$ $1{,}440$ anomalous) and the reported
+test set ($4{,}200$ normal $+$ $3{,}363$ anomalous $=7{,}563$). Sampling is uniform
+random with the released seed.
+\begin{table}[t]\centering
+\caption{BGL window accounting (one seed; uniform random sampling).}
+\label{tab:accounting}
+\begin{tabular}{lr}
+\toprule
+Population & Windows \\
+\midrule
+Full BGL windows ($100$-line, non-overlapping) & 47{,}480 \\
+\quad normal / anomalous & 42{,}677 / 4{,}803 \\
+Encoder training (normal only) & 5{,}000 \\
+Evaluation pool (normal $+$ anomalous) & 6{,}000 $+$ 4{,}803 \\
+\quad validation / test split ($30/70$) & 3{,}240 / 7{,}563 \\
+Reported test (normal $+$ anomalous) & 4{,}200 $+$ 3{,}363 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \paragraph{Protocol and leakage control}
 The encoder is trained only on normal windows. The evaluation windows (held-out
 normal $+$ anomalous) are split \emph{once} into a validation part ($30\%$) and a
@@ -262,6 +291,32 @@ on the test part, so no test labels enter threshold or $w$ selection. Threshold-
 metrics (PR-AUC, ROC-AUC) are computed on the test part. The same parsing,
 windowing and selection code is used for every method, so differences come from
 the \emph{signal}, not the protocol.
+
+\paragraph{Baseline configurations}
+Table~\ref{tab:baselines} lists identical-information configuration for every
+method so the comparison is fair. PCA fits on the \emph{normal training} count
+vectors only, standardised per template, retaining components explaining $95\%$ of
+variance; a window's score is its reconstruction error. Isolation Forest uses $100$
+trees on the same standardised counts. DeepLog is an LSTM next-template predictor
+(history $10$, top-$g=9$, $5$ epochs) trained on the same normal windows. STE and
+LogBERT share the encoder width/depth. Thresholds---and, for STE, the fusion
+weight---are selected on the shared validation split for \emph{every} method, so no
+method is advantaged by test-set tuning.
+\begin{table}[t]\centering
+\caption{Baseline and model configuration under the shared protocol.}
+\label{tab:baselines}
+{\small\begin{tabular}{ll}
+\toprule
+Method & Configuration \\
+\midrule
+PCA counts & normal-fit standardised counts, $95\%$-variance comps, recon.\ error \\
+Isolation Forest & $100$ trees, standardised counts \\
+DeepLog & LSTM, history $10$, top-$g\,{=}\,9$, $5$ epochs, normal-only \\
+LogBERT & template$+$position Transformer, MLKP$+$VHM, top-$g\,{=}\,8$ \\
+STE & $+$count$/$time embeddings, MTM$+$ITP$+$SCL, violation$+$distance, count fusion \\
+\bottomrule
+\end{tabular}}
+\end{table}
 
 \paragraph{Compute}
 The headline tables (Tables~\ref{tab:bgl},~\ref{tab:hdfs}), the component
@@ -311,6 +366,7 @@ Method & P & R & F1 & PR-AUC & ROC-AUC \\
 \midrule
 Isolation Forest (counts)~\cite{liu2008iforest} & 44.5 & 100.0 & 61.6$\pm$0.0 & 45.3 & 25.2 \\
 DeepLog (LSTM)~\cite{du2017deeplog}             & 97.7 & 93.4 & 95.5$\pm$0.1 & 98.8 & 99.2 \\
+LogBERT (MLKP+VHM)~\cite{guo2021logbert}        & 91.7 & 98.6 & 95.0$\pm$0.2 & 98.4 & 98.9 \\
 STE distance-only                                & 51.4 & 86.7 & 63.3$\pm$1.4 & 49.0 & 56.4 \\
 STE violation-only                               & 95.0 & 93.9 & 94.4$\pm$0.2 & 98.2 & 98.8 \\
 STE sequence (viol+dist)                         & 97.3 & 89.1 & 93.0$\pm$1.0 & 95.8 & 95.1 \\
@@ -453,10 +509,11 @@ point there---compute is not the binding constraint on the BGL result. Second,
 benchmark studies report that deep log detectors are frequently matched by simple
 baselines on exactly these datasets~\cite{le2022howfar}, so our negative result is
 consistent with the literature rather than an artefact of scale. LogBERT belongs to
-STE's own family (masked-template self-supervision), and STE's masked-template
-(violation) component---its strongest part (BGL ROC-AUC $98.8$)---is a reasonable
-proxy for what such pretraining buys here; a direct LogBERT run under the protocol
-remains desirable future work.
+STE's own family (masked-template self-supervision), and running it under our
+protocol confirms the pattern directly: LogBERT (masked-log-key prediction plus
+volume-of-hypersphere minimisation) reaches BGL F1 $95.0\pm0.2$ (ROC-AUC $98.9$),
+below counts and in line with STE and DeepLog. The strongest modern self-supervised
+log model therefore also fails to beat counts here.
 
 \paragraph{Reproducibility and platform sensitivity}
 All headline numbers are three-seed means on a single x86 environment, and we
@@ -465,8 +522,12 @@ individual \emph{components} (counts, violation, distance) and all
 \emph{conclusions} are stable across hardware, the \emph{fused} absolute F1 is
 sensitive to CPU architecture. An earlier aarch64 run of the identical protocol
 gave HDFS fused F1 $91.9$ and BGL fused $93.2$, versus $96.0$ and $97.4$ here on
-x86, because the small CPU-trained encoder's weights differ by floating-point
-rounding and the fusion amplifies that difference. The qualitative result---fusion
+x86. We attribute this tentatively to floating-point nondeterminism in the small
+CPU-trained encoder, amplified by fusion-weight selection, but we do \emph{not}
+claim a full mechanistic explanation; a controlled study comparing initialisation,
+training loss and final weights across architectures is needed and is left to
+future work. We set deterministic flags where available and release per-seed
+values with the code. The qualitative result---fusion
 helps on HDFS, counts win on BGL---holds on both platforms, and on BGL the fused
 score is additionally high-variance across seeds ($\pm3.0$). We therefore report
 the environment explicitly and treat single fused F1 values, especially on BGL, as
