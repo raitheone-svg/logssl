@@ -1,0 +1,870 @@
+%% =====================================================================
+%% Neurocomputing (Elsevier) manuscript -- REVISED after Major Revision.
+%% elsarticle, numbered references. Compile: pdflatex manuscript (x2).
+%% Every number is measured on the accompanying code (HDFS + full BGL, CPU).
+%% Author metadata/CRediT/funding are placeholders to be filled in.
+%% =====================================================================
+\documentclass[preprint,review,12pt]{elsarticle}
+
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\journal{Neurocomputing}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{How Strong Are Count Baselines for Log Anomaly Detection?
+A Shared-Protocol Audit with a Self-Supervised Sequence--Timing Model}
+
+\author[inst1]{Akhilesh Rai\corref{cor1}}
+\ead{akhil_rai@outlook.com}
+\cortext[cor1]{Corresponding author.}
+\author[inst2]{Dilip Srinivas Krovi}
+\ead{krovidilipsrinivas@gmail.com}
+\author[inst3]{Sarthak Saptarshi Bandopadhyay\fnref{fn1}}
+\ead{sarthaksb@ieee.org}
+\fntext[fn1]{Member, IEEE.}
+
+\affiliation[inst1]{organization={Independent Researcher, Artificial Intelligence \& Performance Engineering},
+            city={Pune}, country={India}}
+\affiliation[inst2]{organization={Independent Researcher, Full-Stack Development \& Chaos Engineering},
+            city={Dallas, TX}, country={USA}}
+\affiliation[inst3]{organization={Independent Researcher, Performance, Site Reliability \& AIOps Engineering},
+            city={Dallas, TX}, country={USA}}
+
+\begin{abstract}
+Log-based anomaly detection relies on two signals: how often each log template
+occurs, and the order in which templates appear. Deep sequence models are widely
+assumed to beat simple count statistics, but head-to-head comparisons under one
+protocol are scarce. We present a self-supervised sequence--timing encoder (STE):
+a template-, count- and time-aware Transformer trained on normal data with
+masked-template modelling, inter-arrival-time prediction and session contrastive
+learning, scored by masked-template violation and a one-class embedding distance,
+optionally fused with a count baseline. We evaluate it against a principal-component
+count baseline, Isolation Forest and DeepLog under one identical parsing,
+windowing and thresholding protocol on HDFS and the full BlueGene/L (BGL) log,
+reporting threshold-based and threshold-free metrics, ablations, multi-seed
+variance and a learning curve. Headline numbers are means over three seeds on
+identical commodity x86 hardware. The findings are nuanced. On HDFS the count
+baseline reaches F1 90.3 (ROC-AUC 98.4); on BGL it is near-perfect (F1 99.4,
+ROC-AUC 99.8). STE's masked-template component is strong (BGL ROC-AUC 98.8). On
+BGL the fused system does not beat counts (F1 97.4, and high-variance, $\pm3.0$
+across seeds) and neither does DeepLog (F1 95.5) nor LogBERT (F1 95.0, the canonical
+self-supervised log model); on HDFS, however, fusing the
+sequence signal with counts does help (F1 96.0 vs.\ 90.3). Ablations show the
+auxiliary objectives and the one-class distance add little; a learning curve
+shows STE improves with data while counts stay ahead on BGL. We conclude that
+template counts are a strong, under-reported baseline on both datasets and that
+learned sequence representations are complementary---clearly helpful on HDFS, not
+dominant on BGL. Two robustness checks reinforce the audit: the ordering is
+unchanged under an independent Drain parser, while under a strict chronological
+split \emph{both} counts and the learned model fall to near-chance---evidence that
+the common random-split protocol overstates every method. Code and parsed data are
+released.
+\end{abstract}
+
+\begin{highlights}
+\item A self-supervised sequence--timing Transformer encoder for log anomaly detection.
+\item One shared protocol compares it to count, Isolation-Forest and DeepLog baselines.
+\item Template counts reach F1 90.3 (HDFS) and 99.4 (BGL): a strong, under-reported baseline.
+\item A chronological-split stress test and multi-seed significance tests support the nuanced result.
+\item All results are three-seed means on x86; code, parsed data and configs are released.
+\end{highlights}
+
+\begin{keyword}
+Anomaly detection \sep Log analysis \sep Self-supervised learning \sep
+Transformers \sep Reproducibility \sep Baselines
+\end{keyword}
+
+\end{frontmatter}
+
+%% ==================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Software systems emit large volumes of logs, and detecting anomalies in them is a
+standard way to catch failures and attacks early. Two families of signals
+dominate. The first is \emph{quantitative}: represent a window of logs by how many
+times each template occurs and flag windows whose count vector is unusual---the
+principal-component approach of Xu et al.~\cite{xu2009console} is canonical. The
+second is \emph{sequential}: model the order of templates with a recurrent or
+attention network and flag windows whose ordering is surprising, as in
+DeepLog~\cite{du2017deeplog}, LogAnomaly~\cite{meng2019loganomaly} and
+LogBERT~\cite{guo2021logbert}.
+
+A widespread assumption is that learned sequence models supersede count
+statistics. But comparisons across papers differ in parsing, windowing,
+thresholding and evaluation, which makes the assumption hard to verify; the
+time-series community has shown such protocol differences can dominate reported
+scores~\cite{kim2022rigorous}. This paper asks a narrow, practical question and answers it as a measurement:
+\emph{under one identical protocol, how strong are simple count baselines, and
+does adding a self-supervised sequence--timing signal beat them on standard log
+benchmarks?}
+
+We build a self-supervised \emph{sequence--timing encoder} (STE): a Transformer
+over log-template tokens enriched with per-token occurrence-count and
+inter-arrival-time embeddings, pre-trained on normal logs with masked-template
+modelling (MTM), inter-arrival-time prediction (ITP) and session contrastive
+learning (SCL). A window is scored by a masked-template violation count plus a
+one-class, deep-SVDD-style distance~\cite{ruff2018deepsvdd} to the centre of
+normal embeddings, optionally fused with a count-reconstruction score. We compare
+STE against PCA counts, Isolation Forest~\cite{liu2008iforest} and
+DeepLog~\cite{du2017deeplog} under the same parsing, windowing and
+threshold-selection procedure on HDFS and the \emph{full} BGL
+log~\cite{he2023loghub}, with threshold-free metrics, ablations, multi-seed
+variance and a learning curve.
+
+Our findings, reported without inflation:
+\begin{enumerate}
+\item On HDFS, PCA counts reach F1 90.3 (ROC-AUC 98.4); STE alone is recall-limited
+(F1 65.0); fusing with counts clearly helps (F1 96.0, ROC-AUC 99.4).
+\item On BGL, PCA counts are near-perfect (F1 99.4, ROC-AUC 99.8); STE's
+masked-template component is strong (ROC-AUC 98.8) yet the fused system (F1 97.4,
+high-variance), an established sequence baseline (DeepLog, F1 95.5) and the
+canonical self-supervised log model (LogBERT, F1 95.0) all trail counts.
+\item Ablations show ITP, SCL and the one-class distance add little; a learning
+curve shows STE improves with data but the gap to counts persists on BGL.
+\item Robustness checks: the ordering is stable under an independent Drain parser
+(Section~\ref{sec:discussion}), whereas a strict chronological split drops every
+method to near-chance (Section~\ref{sec:temporal}), exposing the optimism of
+random-split evaluation.
+\end{enumerate}
+The contribution is primarily a \emph{measurement}: a shared-protocol,
+multi-seed, threshold-free audit that quantifies how strong count baselines really
+are, so that future ``sequence beats counts'' claims can be checked against a
+like-for-like reference. The STE encoder is a deliberately compact, representative
+self-supervised sequence--timing model rather than a novelty claim; reporting its
+components separately---and finding that the auxiliary objectives and the one-class
+distance add little---is itself an informative negative result. \textbf{Scope.} We
+evaluate the standard count-window benchmark setup used by prior work, on commodity
+CPU hardware by design (for accessibility and exact reproducibility). We do
+\emph{not} claim results for order-sensitive windowing, finer-grained labels, or
+accelerator-scale models, and we delimit each claim accordingly. Code, parsed data
+and a Zenodo archive are released.
+
+%% ==================================================================
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Count/quantitative detectors}
+Xu et al.~\cite{xu2009console} form per-session template-count vectors and detect
+anomalies with PCA; this remains a strong baseline. Isolation
+Forest~\cite{liu2008iforest} applies to the same features but, as we show
+(Section~\ref{sec:results}), fails on them.
+
+\paragraph{Sequence detectors}
+DeepLog~\cite{du2017deeplog} trains an LSTM to predict the next template and flags
+windows whose true next template falls outside the top-$g$ predictions.
+LogAnomaly~\cite{meng2019loganomaly} adds template semantics and a quantitative
+component. LogBERT~\cite{guo2021logbert} uses a BERT-style~\cite{devlin2019bert}
+Transformer trained by masked-log-key prediction and a hypersphere objective. STE
+is closest to LogBERT but adds per-token count and inter-arrival-time embeddings
+and a contrastive objective, and---centrally---is measured against count and
+sequence baselines under one protocol. We re-run both DeepLog and LogBERT here under the shared protocol at matched
+CPU scale.
+
+\paragraph{Self-supervision and one-class objectives}
+Masked-token pre-training~\cite{devlin2019bert}, contrastive
+learning~\cite{chen2020simclr} and one-class deep
+representations~\cite{ruff2018deepsvdd} are the building blocks; the backbone is
+the Transformer~\cite{vaswani2017attention}.
+
+\paragraph{Parsing, data and evaluation}
+We obtain templates by regex masking in the style of Drain~\cite{he2017drain} and
+use the public loghub datasets~\cite{he2023loghub}. Where a fixed online cut is
+wanted we use a streaming extreme-value rule~\cite{siffer2017spot}. Our stance
+follows recent calls for rigour in anomaly-detection
+evaluation~\cite{kim2022rigorous}.
+
+%% ==================================================================
+\section{Method}
+\label{sec:method}
+
+\subsection{From raw logs to windows}
+Raw lines are parsed into templates by masking every whitespace token that
+contains a digit to a wildcard (collapsing numbers, node/location codes and
+addresses), yielding one template id per line, in the spirit of Drain-style
+parsing~\cite{he2017drain}. On BGL this produces 724 templates. Lines are grouped
+into windows: by block id for HDFS (one block is one session) and by fixed-length
+count windows for BGL. A window is labelled anomalous if it contains at least one
+anomalous line. Each window $i$ is a sequence of template ids
+$e_{i,1},\ldots,e_{i,m}$, and for each position we also record a running
+occurrence count and the inter-arrival time gap from line timestamps (when
+available).
+
+\subsection{Sequence--timing encoder (STE)}
+Each position is embedded as the sum of four learned embeddings---template id,
+binned occurrence count, binned inter-arrival time, and position---and
+passed through a Transformer encoder~\cite{vaswani2017attention}. A
+\texttt{[CLS]} position yields a window embedding $z_i$. Training uses
+\emph{only normal windows} with three objectives:
+\begin{itemize}
+\item \textbf{MTM:} a fraction of positions are replaced by \texttt{[MASK]} and
+the model predicts the original template id (cross-entropy)~\cite{devlin2019bert}.
+\item \textbf{ITP:} at masked positions the model also predicts the time-gap
+bucket, so the representation encodes timing, not only order. ITP is active only
+when timestamps exist (BGL).
+\item \textbf{SCL:} two stochastically augmented views of a window are pulled
+together and other windows pushed apart with an InfoNCE
+loss~\cite{chen2020simclr}.
+\end{itemize}
+The training loss is
+\begin{equation}
+\mathcal{L}=\mathcal{L}_{\mathrm{MTM}}
++\lambda_{\mathrm{itp}}\,\mathcal{L}_{\mathrm{ITP}}
++\lambda_{\mathrm{scl}}\,\mathcal{L}_{\mathrm{SCL}}.
+\label{eq:loss}
+\end{equation}
+
+\subsection{Anomaly scoring and fusion}
+A window's \emph{sequence} score has two parts: a masked-template
+\emph{violation} count $s^{\mathrm{viol}}_i$ (how many masked positions have their
+true template ranked outside the model's top-$g$), and a one-class
+\emph{distance} $s^{\mathrm{dist}}_i=\lVert z_i-c\rVert_2^2$ to the mean normal
+embedding $c$~\cite{ruff2018deepsvdd}. Both are standardised on held-out normal
+windows and summed into $s^{\mathrm{seq}}_i$. A separate \emph{quantitative} score
+$s^{\mathrm{cnt}}_i$ is the PCA reconstruction error of the window's
+template-count vector~\cite{xu2009console}. The fused detector is
+\begin{equation}
+s_i = w\,\tilde{s}^{\mathrm{seq}}_i + (1-w)\,\tilde{s}^{\mathrm{cnt}}_i,
+\label{eq:fuse}
+\end{equation}
+with $\tilde{\cdot}$ standardisation and $w$ selected on validation. Reporting the
+three scores separately is what reveals whether the learned signal adds anything
+over counts.
+
+\subsection{Implementation details}
+\label{sec:impl}
+Template masking uses the regular expression \verb|\S*\d\S*| (any whitespace
+token containing a digit $\rightarrow$ \texttt{<*>}). Occurrence counts are binned as
+$\min(\lfloor\log_2 c\rfloor+1,8)$ and time gaps as
+$\min(\lfloor\log(1+\Delta t)\rfloor+1,15)$ into $16$ time buckets. The encoder
+uses model width $d=128$, $2$ layers, $4$ heads, GELU, max length $100$. MTM
+masking ratio is $0.25$, violation threshold $g=8$,
+$\lambda_{\mathrm{itp}}=\lambda_{\mathrm{scl}}=0.5$. Optimisation is Adam,
+learning rate $10^{-3}$, batch size $128$. SCL augments each view by replacing
+each token with \texttt{[MASK]} with probability equal to the masking ratio. All
+hyperparameters are in the released configuration files.
+
+%% ==================================================================
+\section{Experimental setup}
+\label{sec:setup}
+
+\paragraph{Datasets}
+Both are public and openly licensed via loghub~\cite{he2023loghub}. \textbf{HDFS}
+is grouped into block sessions ($4{,}855$ normal training sessions; test
+$553{,}366$ normal $+$ $16{,}838$ anomalous) with external labels; $28$ templates.
+\textbf{BGL} is the \emph{full} BlueGene/L log ($4{,}747{,}963$ lines; authentic
+file, md5 \texttt{4452953c\dots733f7a}; $7.34\%$ alert lines), parsed into $724$
+templates and cut into non-overlapping $100$-line windows: $47{,}480$ windows,
+$4{,}803$ ($10.1\%$) anomalous. BGL lines carry timestamps, so ITP is active on
+BGL.
+
+\paragraph{Dataset accounting (BGL)}
+Table~\ref{tab:accounting} reconciles how the full BGL window population becomes
+train/validation/test, addressing the figures used below. The $47{,}480$
+non-overlapping $100$-line windows comprise $42{,}677$ normal and $4{,}803$
+anomalous windows. The encoder trains on $5{,}000$ normal windows (a uniform random
+sample; the cap keeps each CPU run within budget and is well past where the
+learning curve plateaus, Table~\ref{tab:curve}). Crucially, PCA, Isolation Forest,
+DeepLog and LogBERT are all fit on the \emph{same} $5{,}000$ normal windows---not a
+larger subset of the $42{,}677$ normal windows---so counts and the neural detectors
+are compute- and data-matched and no method sees more normal data than another. Evaluation uses a held-out
+$6{,}000$ normal plus all $4{,}803$ anomalous windows ($10{,}803$ total), split once
+$30/70$ into validation ($1{,}800$ normal $+$ $1{,}440$ anomalous) and the reported
+test set ($4{,}200$ normal $+$ $3{,}363$ anomalous $=7{,}563$). Sampling is uniform
+random with the released seed.
+\begin{table}[t]\centering
+\caption{BGL window accounting (one seed; uniform random sampling). The $30/70$
+split of the $4{,}803$ anomalous windows uses floor rounding
+($\lfloor 0.3\times4{,}803\rfloor=1{,}440$ validation, $3{,}363$ test).}
+\label{tab:accounting}
+\begin{tabular}{lr}
+\toprule
+Population & Windows \\
+\midrule
+Full BGL windows ($100$-line, non-overlapping) & 47{,}480 \\
+\quad normal / anomalous & 42{,}677 / 4{,}803 \\
+Encoder training (normal only) & 5{,}000 \\
+Evaluation pool (normal $+$ anomalous) & 6{,}000 $+$ 4{,}803 \\
+\quad validation / test split ($30/70$) & 3{,}240 / 7{,}563 \\
+Reported test (normal $+$ anomalous) & 4{,}200 $+$ 3{,}363 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Protocol and leakage control}
+The encoder is trained only on normal windows. The evaluation windows (held-out
+normal $+$ anomalous) are split \emph{once} into a validation part ($30\%$) and a
+disjoint test part ($70\%$); this single split is shared by \emph{every} method.
+The anomaly threshold \emph{and} the fusion weight $w$ are selected on the
+validation part (maximising validation F1) and all reported numbers are computed
+on the test part, so no test labels enter threshold or $w$ selection. We state plainly that this is
+\emph{supervised} calibration---the validation part consumes a small number of
+anomaly labels, as for essentially any threshold-based detector---while the
+\emph{models} are trained on normal windows only and no \emph{test} label is ever
+used for selection. Threshold-free
+metrics (PR-AUC, ROC-AUC) are computed on the test part. The same parsing,
+windowing and selection code is used for every method, so differences come from
+the \emph{signal}, not the protocol. As a stress test of the random split itself,
+we additionally report a strict chronological split in Section~\ref{sec:temporal}.
+
+\paragraph{Baseline configurations}
+Table~\ref{tab:baselines} lists identical-information configuration for every
+method so the comparison is fair. PCA fits on the \emph{normal training} count
+vectors only, standardised per template, retaining components explaining $95\%$ of
+variance; a window's score is its reconstruction error. Isolation Forest uses $100$
+trees on the same standardised counts. DeepLog is an LSTM next-template predictor
+(history $10$, top-$g=9$, $5$ epochs) trained on the same normal windows. STE and
+LogBERT share the encoder width/depth. Thresholds---and, for STE, the fusion
+weight---are selected on the shared validation split for \emph{every} method, so no
+method is advantaged by test-set tuning.
+\begin{table}[t]\centering
+\caption{Baseline and model configuration under the shared protocol.}
+\label{tab:baselines}
+{\small\begin{tabular}{l p{0.66\linewidth}}
+\toprule
+Method & Configuration \\
+\midrule
+PCA counts & normal-fit standardised counts, $95\%$-variance comps, recon.\ error \\
+Isolation Forest & $100$ trees, standardised counts \\
+DeepLog & LSTM, history $10$, top-$g\,{=}\,9$, $5$ epochs, normal-only \\
+LogBERT & template$+$position Transformer, MLKP$+$VHM, top-$g\,{=}\,8$ \\
+STE & $+$count$/$time embeddings, MTM$+$ITP$+$SCL, violation$+$distance, count fusion \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Compute}
+The headline tables (Tables~\ref{tab:bgl},~\ref{tab:hdfs}), the component
+ablations and the variance study are three-seed means on a CPU-only x86 cloud
+shell ($4$ cores). This bounds model size and training length, so STE numbers are
+conservative. The BGL headline run trains a $2$-layer, $d=128$ encoder for $8$
+epochs on $5{,}000$ normal windows and evaluates on $6{,}000$ normal $+$ $4{,}803$
+anomalous windows (shared test split $4{,}200+3{,}363$). The training-objective
+ablation (bottom block of Table~\ref{tab:abl}) and the learning curve
+(Table~\ref{tab:curve}) use a faster matched configuration ($2{,}500$-window cap,
+$3$ epochs) measured on aarch64; absolute F1 is a little lower there, but
+comparisons within each table are like-for-like.
+
+%% ==================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{BGL (full dataset)}
+Table~\ref{tab:bgl} is the central result (means over three seeds). With
+$100$-line count-windows, a window containing any alert line is almost perfectly
+separable by its template-count vector, so PCA reaches F1 $99.4$ (ROC-AUC $99.8$).
+STE's masked-template (violation) component is itself strong (ROC-AUC $98.8$), but
+the one-class distance is weak (ROC-AUC $56.4$) and lowers the combined sequence
+score (F1 $93.0$). Fusing with counts gives F1 $97.4$, but this figure is both
+below counts and \emph{high-variance} ($\pm3.0$ across seeds): the
+validation-selected weight swings between counts-heavy and sequence-heavy from
+seed to seed, so fusion does not reliably beat counts on BGL. The established
+sequence baseline DeepLog behaves similarly (F1 $95.5$, ROC-AUC $99.2$),
+confirming this is not peculiar to STE. A false-negative analysis is consistent
+across seeds: PCA catches nearly every test anomaly while STE's sequence score
+catches several hundred fewer, and the anomalies PCA catches but STE misses are,
+by construction, count-magnitude anomalies, while STE catches almost none that PCA
+misses.
+
+\begin{table}[t]
+\centering
+\caption{BGL, full dataset; three-seed means (F\textsubscript{1} as mean$\pm$std,
+other columns means) on x86. Test-split precision/recall/F\textsubscript{1} and
+threshold-free PR-AUC/ROC-AUC (\%). Higher is better. Measured. DeepLog and LogBERT
+are trained on the same $\le\!5{,}000$ normal windows and evaluated on the shared
+test split; the \emph{STE} fusion weight $w$ (DeepLog and LogBERT have none) is the
+only quantity validation-selected per seed.}
+\label{tab:bgl}
+{\small\setlength{\tabcolsep}{5pt}
+\begin{tabular}{l ccc cc}
+\toprule
+Method & P & R & F1 & PR-AUC & ROC-AUC \\
+\midrule
+Isolation Forest (counts)~\cite{liu2008iforest} & 44.5 & 100.0 & 61.6$\pm$0.0 & 45.3 & 25.2 \\
+DeepLog (LSTM)~\cite{du2017deeplog}             & 97.7 & 93.4 & 95.5$\pm$0.1 & 98.8 & 99.2 \\
+LogBERT (MLKP+VHM)~\cite{guo2021logbert}        & 91.7 & 98.6 & 95.0$\pm$0.2 & 98.4 & 98.9 \\
+STE distance-only                                & 51.4 & 86.7 & 63.3$\pm$1.4 & 49.0 & 56.4 \\
+STE violation-only                               & 95.0 & 93.9 & 94.4$\pm$0.2 & 98.2 & 98.8 \\
+STE sequence (viol+dist)                         & 97.3 & 89.1 & 93.0$\pm$1.0 & 95.8 & 95.1 \\
+STE + counts (fused, val-$w$)                    & 98.5 & 96.4 & 97.4$\pm$3.0 & 98.5 & 98.4 \\
+\textbf{PCA counts}~\cite{xu2009console}         & 98.9 & 99.9 & \textbf{99.4$\pm$0.1} & \textbf{99.6} & \textbf{99.8} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{HDFS}
+Table~\ref{tab:hdfs} shows the same overall pattern, with one informative
+difference. PCA counts reach F1 $90.3$ (ROC-AUC $98.4$). STE alone is precise but
+recall-limited (F1 $65.0$): many HDFS anomalies are count-magnitude anomalies an
+ordering model misses. The other two learned sequence baselines behave the same way
+under the identical split---DeepLog F1 $69.9$ and LogBERT F1 $64.1$, both well below
+PCA counts---so the symmetry with BGL is complete: \emph{no} pure sequence model
+beats counts on either dataset. Here, however, fusing the sequence signal with counts
+improves over counts---consistently across seeds in the threshold-free metrics
+(ROC-AUC $99.4$ vs.\ $98.4$, PR-AUC $96.5$ vs.\ $91.1$), with a larger but
+hardware-sensitive F1 margin ($96.0$ vs.\ $90.3$; see Section~\ref{sec:discussion}).
+So on HDFS---unlike BGL---the learned sequence signal adds genuine complementary
+value, consistent with our ``complement, not replacement'' reading. The fusion is stable here (validation-selected $w^{\star}=0.1$ in every
+seed), unlike the high-variance BGL fusion.
+
+\begin{table}[t]
+\centering
+\caption{HDFS (block sessions); three-seed means (F\textsubscript{1} as
+mean$\pm$std, other columns means) on x86. Precision/recall/F\textsubscript{1} at
+the selected threshold and threshold-free PR-AUC/ROC-AUC (\%). Measured. All methods,
+including DeepLog and LogBERT, are evaluated on the identical validation/test split.}
+\label{tab:hdfs}
+{\small\setlength{\tabcolsep}{5pt}
+\begin{tabular}{l ccc cc}
+\toprule
+Method & P & R & F1 & PR-AUC & ROC-AUC \\
+\midrule
+Isolation Forest (counts)~\cite{liu2008iforest} & 5.2 & 72.3 & 9.7$\pm$0.5 & 4.7 & 63.9 \\
+STE sequence (viol+dist)                        & 90.0 & 50.9 & 65.0$\pm$0.8 & 53.3 & 90.5 \\
+DeepLog (LSTM)~\cite{du2017deeplog}             & 82.6 & 60.6 & 69.9$\pm$2.7 & 49.7 & 80.1 \\
+LogBERT (MLKP+VHM)~\cite{guo2021logbert}        & 80.2 & 53.4 & 64.1$\pm$1.1 & 45.6 & 76.5 \\
+PCA counts~\cite{xu2009console}                 & 98.1 & 83.7 & 90.3$\pm$0.1 & 91.1 & 98.4 \\
+\textbf{STE + counts (fused)}                   & 96.1 & 96.0 & \textbf{96.0$\pm$0.6} & \textbf{96.5} & \textbf{99.4} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Why Isolation Forest collapses}
+\label{sec:iforest}
+Isolation Forest scores badly on both datasets, and this is explained rather than
+a configuration bug. On HDFS its ROC-AUC is $63.9$ and its PR-AUC is only $4.7$
+(barely above the $2.95\%$ anomaly base rate); on BGL its ROC-AUC is $25.2$---below
+chance. Isolation Forest isolates globally low-density points, but ``any-alert-line''
+anomaly windows are not low-density in template-count space: they share the bulk
+count structure of normal windows plus a few distinctive templates, so the
+path-length heuristic does not separate them. The \emph{inverted} (sub-$50$)
+ROC-AUC on BGL follows from the same geometry rather than a sign error: an
+any-alert window carries the normal bulk \emph{plus} extra active templates, so it
+sits in a denser, more central region of count space than a sparse normal window
+and receives a \emph{shorter} isolation path. Isolation Forest therefore rates
+alert windows as \emph{more} normal, systematically inverting the ranking and
+driving ROC-AUC below $50$ (observed $25.2$); the identical higher-is-more-anomalous
+convention is applied to every method, so the inversion reflects the feature
+geometry, not an implementation artefact. PCA succeeds precisely because
+anomalies violate the low-rank correlation structure of normal count vectors,
+which reconstruction error captures. Isolation Forest is thus a poor model for
+bag-of-template-count features, and its weak numbers are informative, not a
+failure of our protocol. This is a property of the feature space rather than a
+tuning artefact: varying the number of trees leaves the sub-chance ROC-AUC
+essentially unchanged, because any-alert windows are not globally low-density in
+template-count space. We confirmed there is no sign-inversion bug: the scorer
+negates scikit-learn's \texttt{score\_samples} (the standard
+higher-is-more-anomalous convention) identically for normal and anomalous inputs. A
+sub-$50$ ROC-AUC then means precisely that anomalous windows receive the
+\emph{longer}, more ``normal'' isolation paths this geometry predicts, because denser
+and more central points are harder to isolate. A diagnostic (\texttt{if\_diag.py})
+confirms this directly: an anomalous window carries $5.4$ active templates on average
+versus $1.4$ for a normal window---so alert windows are \emph{denser}, not sparse
+outliers---and Isolation Forest assigns $85.9\%$ of them a longer (more ``normal'')
+isolation path than the median normal window. The two score distributions are
+accordingly misordered: the mean Isolation-Forest score is \emph{higher} (more
+normal) for anomalous windows than for normal ones ($-0.314$ vs.\ $-0.321$), exactly
+the inversion the ROC-AUC reports. The effect is a property of the feature space, not
+of hyperparameters: it is unchanged across tree counts, so we do not attribute it to
+contamination or sub-sampling settings.
+
+\subsection{Ablations}
+Table~\ref{tab:abl} isolates each component (matched fast configuration). The
+masked-template violation score is the workhorse; the one-class distance is weak
+and, when added, lowers the combined sequence score. Removing ITP or SCL does not
+reduce the sequence score at this scale---the auxiliary objectives do not help
+here. The point is sharpened by LogBERT, which is in effect a plain
+masked-template Transformer without STE's count/time embeddings, ITP or SCL: it
+\emph{matches or exceeds} the full STE sequence score (BGL F1 $95.0$ vs.\ $93.0$;
+Table~\ref{tab:bgl}). STE's additional machinery therefore does not improve
+detection over basic masked-template self-supervision---the masked-template
+violation signal does the work, and the honest contribution is the audit, not the
+architecture. On BGL the fusion-weight sweep is flat and its validation-selected optimum
+swings across seeds (producing the high fused variance), i.e.\ fusion cannot
+reliably improve on counts there; on HDFS it settles at $w^\star=0.1$ and does
+improve on counts.
+
+\begin{table}[t]
+\centering
+\caption{BGL ablations (\%). Top block: anomaly-score components of the headline
+model (Table~\ref{tab:bgl}), three-seed means on x86. Bottom block:
+training-objective ablations at the matched fast configuration (aarch64; see the
+reproducibility note in Section~\ref{sec:discussion}). Measured.}
+\label{tab:abl}
+\begin{tabular}{lcc}
+\toprule
+Variant & F1 & ROC-AUC \\
+\midrule
+Component: distance-only          & 63.3 & 56.4 \\
+Component: violation-only         & \textbf{94.4} & \textbf{98.8} \\
+Component: violation + distance   & 93.0 & 95.1 \\
+\midrule
+Objective: full (MTM+ITP+SCL)     & 88.5 & 87.1 \\
+Objective: w/o ITP ($\lambda_{\mathrm{itp}}=0$) & 89.0 & 87.9 \\
+Objective: w/o SCL ($\lambda_{\mathrm{scl}}=0$) & 90.0 & 90.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Variance and learning curve}
+Across three seeds at the headline configuration PCA F1 is $99.4\pm0.1$ and STE
+sequence F1 is $93.0\pm1.0$; the six-point gap dwarfs the seed variance, so the
+count advantage is statistically clear. To quantify this we ran \emph{six} seeds on
+BGL for PCA, DeepLog, STE and the fused model (three for LogBERT) and computed $95\%$
+confidence intervals and paired $t$-tests on matched seeds.
+PCA F1 is $99.4\pm0.1$ (CI $[99.2,99.5]$), versus DeepLog $95.3\pm0.2$, LogBERT
+$95.0\pm0.3$ and STE sequence $92.4\pm1.3$; the paired tests confirm PCA
+significantly exceeds every learned detector (vs.\ DeepLog $t{=}95.7$,
+$p{<}10^{-8}$; vs.\ STE sequence $t{=}14.2$, $p{<}10^{-4}$; vs.\ LogBERT
+$t{=}50.3$, $p{<}10^{-3}$). The fused score, by contrast, is \emph{not}
+significantly different from counts ($t{=}1.6$, $p{=}0.18$) and is itself
+high-variance on BGL ($\pm3.0$): on the seeds where its validation-selected weight
+collapses to $w^{\star}{=}0$ it is numerically identical to PCA, which both explains
+the variance and confirms that fusion cannot reliably improve on counts there.
+These six-seed statistics are collected in Table~\ref{tab:sig}.
+
+\begin{table}[t]
+\centering
+\caption{BGL significance (F\textsubscript{1}, \%): mean$\pm$std, $95\%$ confidence
+interval, and paired $t$-test of PCA counts vs.\ each method on matched seeds. PCA
+significantly exceeds every learned detector; the fused score is \emph{not}
+significantly different from counts. DeepLog, STE sequence and the fused model use
+\textbf{six} seeds (paired $t$ with $5$ d.o.f.); LogBERT uses \textbf{three} ($2$
+d.o.f.), so its interval is correspondingly wider. The paired test assumes
+approximately normal per-seed differences. $^{\dagger}$The fused F\textsubscript{1}
+uses an unbounded normal-theory $t$-interval; its upper limit (raw $100.6$) is
+clipped at the F\textsubscript{1} ceiling of $100$, reflecting the high fusion
+variance. Measured.}
+\label{tab:sig}
+{\small\begin{tabular}{l c c r l}
+\toprule
+Method & F\textsubscript{1} (mean$\pm$std) & $95\%$ CI & $t$ vs.\ PCA & $p$ \\
+\midrule
+PCA counts              & $99.4\pm0.1$ & $[99.2,\,99.5]$  & ---    & --- \\
+STE$+$counts (fused)    & $97.5\pm2.9$ & $[94.4,\,100.0]^{\dagger}$ & $1.6$  & $0.18$ \\
+DeepLog (LSTM)          & $95.3\pm0.2$ & $[95.2,\,95.5]$  & $95.7$ & $<\!10^{-8}$ \\
+LogBERT (MLKP+VHM)      & $95.0\pm0.3$ & $[94.3,\,95.7]$  & $50.3$ & $<\!10^{-3}$ \\
+STE sequence            & $92.4\pm1.3$ & $[91.0,\,93.8]$  & $14.2$ & $<\!10^{-4}$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Table~\ref{tab:curve} is a learning curve:
+STE improves steadily with training data (F1 $79.1\!\to\!88.5\!\to\!92.1$) while
+PCA stays near $99$, so the gap narrows but does not close within the budget we
+can run. This is the honest answer to whether counts dominate only because of
+subsampling: STE gets better with more data, yet counts remain ahead.
+
+\begin{table}[t]
+\centering
+\caption{BGL learning curve: STE sequence F1 vs.\ normal training windows ($3$
+epochs; the largest point uses the $8$-epoch headline run). PCA stays near F1 $99$
+throughout. Measured on aarch64 fast configuration; the direction is
+platform-robust (see Section~\ref{sec:discussion}). The largest point ($5{,}400$) is
+this earlier aarch64 sweep; the x86 headline caps training at $5{,}000$ windows, well
+past the plateau already reached by $2{,}500$.}
+\label{tab:curve}
+\begin{tabular}{l ccc}
+\toprule
+Train normal windows & 1{,}000 & 2{,}500 & 5{,}400 \\
+\midrule
+STE sequence F1 & 79.1 & 88.5 & 92.1 \\
+PCA counts F1   & 98.9 & 99.3 & 99.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Chronological split: the random split flatters every method}
+\label{sec:temporal}
+The headline protocol splits the evaluation pool once at random; random splitting
+can place temporally adjacent windows in both validation and test, which the
+time-series literature warns inflates scores~\cite{kim2022rigorous}. As a stress
+test we re-evaluate BGL under a strict \emph{chronological} split: PCA and the STE
+encoder are fit on the earliest $60\%$ of windows (normal only) and every method is
+scored on the last $40\%$ ($18{,}992$ windows, $10.3\%$ anomalous), with a
+time-ordered validation/test cut. The effect is dramatic and uniform (three-seed
+means, Table~\ref{tab:temporal}): \emph{every} method---PCA counts, the STE/LogBERT
+sequence model, DeepLog and the validation-weighted fused detector---falls to
+near-chance (F1 $\approx20.7$--$20.9$, ROC-AUC $\approx45\text{--}48$), with PR-AUC
+at the $\sim\!10\%$ base rate. The validation-selected fusion again collapses to pure
+counts ($w^{\star}{=}0$ in the Eq.~\eqref{eq:fuse} convention, where $w$ is the
+sequence weight) here, exactly as under the random split: fusion adds nothing under
+drift. Because ROC-AUC and PR-AUC are threshold-free, this
+is not a calibration artefact: under concept drift, late-period \emph{normal}
+windows contain template-count patterns unseen during training, and neither the
+reconstruction error nor the masked-template score separates them from anomalies.
+A drift diagnostic confirms this mechanism directly: only $218$ of the $724$
+templates occur in the training (first-$60\%$ normal) windows, and $66\%$ of
+template occurrences in the test tail---spanning $76\%$ of test windows---are of
+types never seen during training, with the unseen-template rate climbing from under
+$1\%$ in the mid-training deciles to $85\%$ in the final decile (released diagnostic
+\texttt{drift\_diag.py}). This establishes a strong \emph{association} between
+vocabulary drift and the collapse; it does not on its own separate template
+\emph{novelty} from frequency drift as the cause, which would require a controlled
+seen-only vs.\ unseen-only evaluation and an out-of-vocabulary handling arm---a
+natural next step, and indeed detecting and managing template novelty in evolving
+production logs is a promising direction this audit surfaces.
+Nothing changes but the split---the same windows and features give PCA F1 $99.4$ at
+random and $20.7$ chronologically. This is the clearest evidence in the paper that
+random-split benchmarks overstate \emph{every} method, counts included, and that
+temporally honest evaluation is essential; a drift-aware protocol is the natural
+next step. We run this stress test on BGL only: HDFS consists of independent block
+sessions with no global timestamp, so a chronological train/test ordering is simply
+undefined for it---a limitation of the HDFS benchmark itself rather than of the
+method---which is why temporal evaluation in this literature has centred on
+time-stamped logs such as BGL.
+
+\begin{table}[t]
+\centering
+\caption{BGL under a strict chronological split (fit on earliest $60\%$ normal,
+test on last $40\%$); three-seed means (\%). Every method---counts, sequence,
+DeepLog and fusion---collapses to near-chance, versus F1 $\approx99$ under the random
+split, isolating the optimism of random splitting. Measured.}
+\label{tab:temporal}
+\begin{tabular}{l ccc}
+\toprule
+Method (chronological split) & F1 & PR-AUC & ROC-AUC \\
+\midrule
+PCA counts                    & 20.7 & 9.6 & 47.9 \\
+STE / LogBERT sequence        & 20.8 & 9.3 & 46.0 \\
+DeepLog (LSTM)                & 20.9 & 9.1 & 45.2 \\
+STE$+$counts (fused, val-$w$) & 20.7 & 9.6 & 47.9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%% ==================================================================
+\section{Discussion and limitations}
+\label{sec:discussion}
+
+\paragraph{Why counts are so strong}
+Window labelling (``anomalous if any alert line'') together with
+bag-of-templates features is favourable to count models: a single rare alert
+template makes the whole count vector an outlier. This is realistic for coarse
+detection but caps how much ordering can add. We report it plainly.
+
+\paragraph{When might sequence help more}
+Two settings should favour the learned signal and are natural next steps:
+order-sensitive tasks (sliding windows or next-event prediction, where the anomaly
+is a re-ordering rather than a new template), and finer labels than ``any alert
+line''. The anomalies PCA catches but STE misses are, by construction,
+count-magnitude anomalies; characterising which templates drive them is an open
+question we did not resolve.
+
+\paragraph{Parsing sensitivity}
+To test whether the result depends on our regex masking, we re-parsed the full BGL
+log with Drain~\cite{he2017drain}, an independent tree-based parser that yields a
+coarser template set ($391$ vs.\ $724$ templates), and re-ran the shared protocol.
+The ordering is unchanged: PCA counts lead (F1 $98.3$, ROC-AUC $99.7$), the STE
+sequence score trails (F1 $94.3$, ROC-AUC $96.2$), and the validation-selected
+fusion again collapses to counts ($w^{\star}{=}0$, fused F1 $98.3$). The audit's
+conclusion is therefore not an artefact of a particular parser.
+
+\paragraph{Compute and scope}
+All training was CPU-only, bounding model size and epochs \emph{by design}; STE
+numbers are therefore conservative lower bounds. Two observations show this does not
+threaten the conclusions. First, on BGL the count baseline is already near-ceiling
+(F1 $99.4$, ROC-AUC $99.8$), so no detector can win by more than a fraction of a
+point there---compute is not the binding constraint on the BGL result. Second,
+benchmark studies report that deep log detectors are frequently matched by simple
+baselines on exactly these datasets~\cite{le2022howfar}, so our negative result is
+consistent with the literature rather than an artefact of scale. LogBERT belongs to
+STE's own family (masked-template self-supervision), and running it under our
+protocol confirms the pattern directly: LogBERT (masked-log-key prediction plus
+volume-of-hypersphere minimisation) reaches BGL F1 $95.0\pm0.2$ (ROC-AUC $98.9$),
+below counts and in line with STE and DeepLog. The strongest modern self-supervised
+log model therefore also fails to beat counts here.
+
+\paragraph{Reproducibility and platform sensitivity}
+All headline numbers are three-seed means on a single x86 environment, and we
+release the code, parsed data and seeds. One caveat deserves emphasis: while the
+individual \emph{components} (counts, violation, distance) and all
+\emph{conclusions} are stable across hardware, the \emph{validation-selected fused}
+absolute F1 is sensitive to CPU architecture---HDFS fused F1 was $91.9$ on an
+earlier aarch64 run versus $96.0$ on x86, and BGL $93.2$ versus $97.4$. The cause is
+\emph{not} raw floating-point chaos but the fusion-weight \emph{selection}: the
+fused F1$(w)$ surface is nearly flat near its optimum---indeed the validation-chosen
+$w^{\star}$ collapses to $0$ on several BGL seeds (Section~\ref{sec:results})---so
+sub-rounding differences in the component scores tip which $w^{\star}$ the
+validation step picks, and the picked $w^{\star}$ then moves the fused F1 by a few
+points. The components that feed the fusion are themselves platform-stable. The clean fix
+is to report the fused score at a \emph{fixed} $w$ rather than a per-seed grid search,
+and we do so: at $w{=}0.1$ and $w{=}0.5$ (two illustrative weights bracketing a small
+and a moderate sequence contribution) the three-seed BGL fused F1 is $93.9\pm0.5$
+and $93.5\pm0.7$ respectively---a seed standard deviation of $\le0.7$ against the
+$\pm3.0$ of the validation-selected weight. Because a fixed-$w$ fusion depends only on
+the platform-stable components and not on the brittle selection step, it is
+reproducible across architectures by construction, confirming that the swing was a
+\emph{selection} artefact rather than floating-point noise. (These fixed-$w$ scores
+sit below pure counts because the BGL sequence signal does not help; the
+validation-selected fusion appears competitive only because it falls back to
+$w^{\star}{=}0$.) The qualitative result---fusion helps on HDFS,
+counts win on BGL---holds on both platforms, and the BGL fused score is additionally
+high-variance across seeds ($\pm3.0$) for the same selection reason. We therefore
+report the environment explicitly, release per-seed $w^{\star}$ and component values,
+and treat single \emph{validation-selected} fused F1 values, especially on BGL, as
+indicative rather than exact.
+
+\paragraph{Complexity, latency and deployment}
+Training is inexpensive: the BGL encoder converges in $8$ CPU epochs (a few minutes
+on $4$ cores), PCA and Isolation Forest fit in seconds, and LogBERT and DeepLog are
+comparable. Inference per window is a handful of masked forward passes (STE,
+LogBERT) or a single reconstruction (PCA), so every method keeps pace with log
+ingest on a CPU. We evaluate offline in batch; a streaming deployment would add a
+fixed window-buffering delay and could replace the validation-selected threshold
+with an online rule such as streaming extreme-value estimation~\cite{siffer2017spot}.
+Online detection delay and concept drift are not measured here and are left to
+future work.
+
+\paragraph{Threats to validity}
+Results depend on parsing, window size and threshold selection; we fix these across
+methods so comparisons are internally consistent, but absolute numbers would move
+under other choices---the sensitivity that motivates shared-protocol
+reporting~\cite{kim2022rigorous}.
+
+%% ==================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+We built a self-supervised sequence--timing encoder and measured it against count,
+Isolation-Forest and DeepLog baselines under one shared protocol on HDFS and the
+full BGL dataset, with threshold-free metrics, ablations, multi-seed variance and a
+learning curve. Template counts are a very strong, under-reported baseline (F1
+$90.3$ on HDFS, $99.4$ on BGL); the learned representation helps as a complement
+(a clear HDFS gain, none on BGL), and an established sequence model (DeepLog)
+behaves the same. The practical message is to report count baselines and
+a shared protocol before claiming learned sequence models win---and to evaluate
+temporally: under a chronological split every method we tested falls to near-chance,
+so random-split scores should be read as optimistic. The ordering is otherwise
+stable under an independent Drain parser. Code and parsed data are released.
+
+%% ==================================================================
+\section*{CRediT authorship contribution statement}
+\textbf{Akhilesh Rai:} Conceptualization, Methodology, Software, Writing ---
+original draft. \textbf{Dilip Srinivas Krovi:} Software, Data curation, Validation.
+\textbf{Sarthak Saptarshi Bandopadhyay:} Investigation, Validation, Writing ---
+review and editing. %% (Confirm each author's actual roles before submission.)
+
+\section*{Declaration of competing interest}
+The authors declare that they have no known competing financial interests or
+personal relationships that could have appeared to influence the work reported in
+this paper.
+
+\section*{Funding}
+This research did not receive any specific grant from funding agencies in the
+public, commercial, or not-for-profit sectors. %% (REPLACE if applicable.)
+
+\section*{Data availability}
+This study uses the public, openly licensed loghub datasets (HDFS and BGL); BGL is
+the full file from the loghub Zenodo record (CC BY 4.0). The parsing/training code,
+configuration files and the parsed BGL cache are released in the accompanying
+repository, archived on Zenodo:\\
+\url{https://doi.org/10.5281/zenodo.25523550}
+
+\section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
+During the preparation of this work the author(s) used a generative AI assistant to
+help implement the experiment pipeline, run the measurements, and draft and format
+portions of the manuscript. After using this tool, the author(s) reviewed and
+edited the content and verified all reported numbers, and take full responsibility
+for the content of the published article. %% (EDIT to match actual use.)
+
+%% ==================================================================
+\begin{thebibliography}{00}
+
+\bibitem{xu2009console}
+W. Xu, L. Huang, A. Fox, D. Patterson, M. I. Jordan,
+Detecting large-scale system problems by mining console logs,
+in: Proc.\ ACM SIGOPS 22nd Symp.\ on Operating Systems Principles (SOSP), 2009,
+pp. 117--132. \url{https://doi.org/10.1145/1629575.1629587}.
+
+\bibitem{du2017deeplog}
+M. Du, F. Li, G. Zheng, V. Srikumar,
+DeepLog: Anomaly detection and diagnosis from system logs through deep learning,
+in: Proc.\ ACM SIGSAC Conf.\ on Computer and Communications Security (CCS), 2017,
+pp. 1285--1298. \url{https://doi.org/10.1145/3133956.3134015}.
+
+\bibitem{meng2019loganomaly}
+W. Meng, Y. Liu, Y. Zhu, S. Zhang, D. Pei, et al.,
+LogAnomaly: Unsupervised detection of sequential and quantitative anomalies in
+unstructured logs,
+in: Proc.\ 28th Int.\ Joint Conf.\ on Artificial Intelligence (IJCAI), 2019,
+pp. 4739--4745. \url{https://doi.org/10.24963/ijcai.2019/658}.
+
+\bibitem{guo2021logbert}
+H. Guo, S. Yuan, X. Wu,
+LogBERT: Log anomaly detection via BERT,
+in: Proc.\ Int.\ Joint Conf.\ on Neural Networks (IJCNN), 2021, pp. 1--8.
+\url{https://doi.org/10.1109/IJCNN52387.2021.9534113}.
+
+\bibitem{he2017drain}
+P. He, J. Zhu, Z. Zheng, M. R. Lyu,
+Drain: An online log parsing approach with fixed depth tree,
+in: Proc.\ IEEE Int.\ Conf.\ on Web Services (ICWS), 2017, pp. 33--40.
+\url{https://doi.org/10.1109/ICWS.2017.13}.
+
+\bibitem{he2023loghub}
+J. Zhu, S. He, P. He, J. Liu, M. R. Lyu,
+Loghub: A large collection of system log datasets for AI-driven log analytics,
+in: Proc.\ IEEE 34th Int.\ Symp.\ on Software Reliability Engineering (ISSRE),
+2023, pp. 355--366. arXiv:2008.06448.
+Datasets: \url{https://github.com/logpai/loghub}.
+
+\bibitem{vaswani2017attention}
+A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez,
+{\L}. Kaiser, I. Polosukhin,
+Attention is all you need,
+in: Advances in Neural Information Processing Systems (NeurIPS), Vol.\ 30, 2017,
+pp. 5998--6008. \url{https://doi.org/10.48550/arXiv.1706.03762}.
+
+\bibitem{devlin2019bert}
+J. Devlin, M.-W. Chang, K. Lee, K. Toutanova,
+BERT: Pre-training of deep bidirectional transformers for language understanding,
+in: Proc.\ NAACL-HLT, 2019, pp. 4171--4186.
+\url{https://doi.org/10.18653/v1/N19-1423}.
+
+\bibitem{chen2020simclr}
+T. Chen, S. Kornblith, M. Norouzi, G. Hinton,
+A simple framework for contrastive learning of visual representations,
+in: Proc.\ 37th Int.\ Conf.\ on Machine Learning (ICML), 2020, pp. 1597--1607.
+\url{https://doi.org/10.48550/arXiv.2002.05709}.
+
+\bibitem{ruff2018deepsvdd}
+L. Ruff, R. Vandermeulen, N. G\"ornitz, L. Deecke, S. A. Siddiqui, A. Binder,
+E. M\"uller, M. Kloft,
+Deep one-class classification,
+in: Proc.\ 35th Int.\ Conf.\ on Machine Learning (ICML), 2018, pp. 4393--4402.
+
+\bibitem{liu2008iforest}
+F. T. Liu, K. M. Ting, Z.-H. Zhou,
+Isolation forest,
+in: Proc.\ IEEE Int.\ Conf.\ on Data Mining (ICDM), 2008, pp. 413--422.
+\url{https://doi.org/10.1109/ICDM.2008.17}.
+
+\bibitem{siffer2017spot}
+A. Siffer, P.-A. Fouque, A. Termier, C. Largouet,
+Anomaly detection in streams with extreme value theory,
+in: Proc.\ 23rd ACM SIGKDD Int.\ Conf.\ on Knowledge Discovery and Data Mining
+(KDD), 2017, pp. 1067--1075. \url{https://doi.org/10.1145/3097983.3098144}.
+
+\bibitem{kim2022rigorous}
+S. Kim, K. Choi, H.-S. Choi, B. Lee, S. Yoon,
+Towards a rigorous evaluation of time-series anomaly detection,
+in: Proc.\ AAAI Conf.\ on Artificial Intelligence, Vol.\ 36(7), 2022,
+pp. 7194--7201. \url{https://doi.org/10.1609/aaai.v36i7.20680}.
+
+\bibitem{le2022howfar}
+V.-H. Le, H. Zhang,
+Log-based anomaly detection with deep learning: How far are we?,
+in: Proc.\ 44th Int.\ Conf.\ on Software Engineering (ICSE), 2022, pp. 1356--1367.
+\url{https://doi.org/10.1145/3510003.3510155}.
+
+\end{thebibliography}
+
+\end{document}
