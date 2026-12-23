@@ -91,4 +91,4 @@ bibliography — no bibtex needed).
 ## Data & citation
 Public LogHub datasets (HDFS, BGL; BGL is the full file, CC BY 4.0). Code, configs
 and the parsed cache are archived on Zenodo:
-<https://doi.org/10.5281/zenodo.25523550>. See `CITATION.cff`.
+<https://doi.org/10.5281/zenodo.25567520>. See `CITATION.cff`.
