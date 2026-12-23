@@ -47,7 +47,8 @@ def report(sn, sa, seed):
     bt = max(cand, key=lambda t: prf(svn, sva, t)[2])
     p, r, f = prf(stn, sta, bt)
     y = np.r_[np.zeros(len(stn)), np.ones(len(sta))]; s = np.r_[stn, sta]
-    return dict(f1=f * 100, prauc=average_precision_score(y, s) * 100,
+    return dict(p=p * 100, r=r * 100, f1=f * 100,
+                prauc=average_precision_score(y, s) * 100,
                 rocauc=roc_auc_score(y, s) * 100)
 
 def logbert_scores(train_seqs, seed):
@@ -115,13 +116,15 @@ for seed in a.seeds:
     for name, sn, sa in [("DeepLog (LSTM)", np.asarray(dn), np.asarray(da)),
                          ("LogBERT (MLKP)", ln, la)]:
         m = report(sn, sa, seed); agg.setdefault(name, []).append(m)
-        print(f"  seed {seed} {name:16s} F1={m['f1']:.1f} PR={m['prauc']:.1f} ROC={m['rocauc']:.1f}", flush=True)
+        print(f"  seed {seed} {name:16s} P={m['p']:.1f} R={m['r']:.1f} F1={m['f1']:.1f} PR={m['prauc']:.1f} ROC={m['rocauc']:.1f}", flush=True)
 
 print("\n== HDFS extra baselines (mean±std over seeds) ==")
 res = {}
 for k, v in agg.items():
+    P = np.array([x['p'] for x in v]); R = np.array([x['r'] for x in v])
     f = np.array([x['f1'] for x in v]); pr = np.array([x['prauc'] for x in v]); ro = np.array([x['rocauc'] for x in v])
-    res[k] = dict(f1=round(float(f.mean()), 1), f1_std=round(float(f.std()), 1),
+    res[k] = dict(p=round(float(P.mean()), 1), r=round(float(R.mean()), 1),
+                  f1=round(float(f.mean()), 1), f1_std=round(float(f.std()), 1),
                   prauc=round(float(pr.mean()), 1), rocauc=round(float(ro.mean()), 1))
-    print(f"{k:16s} F1={f.mean():.1f}±{f.std():.1f} PR={pr.mean():.1f} ROC={ro.mean():.1f}")
+    print(f"{k:16s} P={P.mean():.1f} R={R.mean():.1f} F1={f.mean():.1f}±{f.std():.1f} PR={pr.mean():.1f} ROC={ro.mean():.1f}")
 json.dump(res, open(a.out, "w"), indent=2); print("wrote", a.out)
