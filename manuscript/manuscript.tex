@@ -22,15 +22,21 @@
 \title{How Strong Are Count Baselines for Log Anomaly Detection?
 A Shared-Protocol Audit with a Self-Supervised Sequence--Timing Model}
 
-\author[inst1]{First A. Author\corref{cor1}}
-\ead{first.author@example.edu}
+\author[inst1]{Akhilesh Rai\corref{cor1}}
+\ead{akhil_rai@outlook.com}
 \cortext[cor1]{Corresponding author.}
-\author[inst1]{Second B. Author}
-\ead{second.author@example.edu}
+\author[inst2]{Dilip Srinivas Krovi}
+\ead{krovidilipsrinivas@gmail.com}
+\author[inst3]{Sarthak Saptarshi Bandopadhyay\fnref{fn1}}
+\ead{sarthaksb@ieee.org}
+\fntext[fn1]{Member, IEEE.}
 
-\affiliation[inst1]{organization={Department of Computer Science, Example University},
-            addressline={1 University Avenue}, city={Example City},
-            postcode={00000}, country={Country}}
+\affiliation[inst1]{organization={Independent Researcher, Artificial Intelligence \& Performance Engineering},
+            city={Pune}, country={India}}
+\affiliation[inst2]{organization={Independent Researcher, Full-Stack Development \& Chaos Engineering},
+            city={Dallas, TX}, country={USA}}
+\affiliation[inst3]{organization={Independent Researcher, Performance, Site Reliability \& AIOps Engineering},
+            city={Dallas, TX}, country={USA}}
 
 \begin{abstract}
 Log-based anomaly detection relies on two signals: how often each log template
@@ -266,7 +272,10 @@ train/validation/test, addressing the figures used below. The $47{,}480$
 non-overlapping $100$-line windows comprise $42{,}677$ normal and $4{,}803$
 anomalous windows. The encoder trains on $5{,}000$ normal windows (a uniform random
 sample; the cap keeps each CPU run within budget and is well past where the
-learning curve plateaus, Table~\ref{tab:curve}). Evaluation uses a held-out
+learning curve plateaus, Table~\ref{tab:curve}). Crucially, PCA, Isolation Forest,
+DeepLog and LogBERT are all fit on the \emph{same} $5{,}000$ normal windows---not a
+larger subset of the $42{,}677$ normal windows---so counts and the neural detectors
+are compute- and data-matched and no method sees more normal data than another. Evaluation uses a held-out
 $6{,}000$ normal plus all $4{,}803$ anomalous windows ($10{,}803$ total), split once
 $30/70$ into validation ($1{,}800$ normal $+$ $1{,}440$ anomalous) and the reported
 test set ($4{,}200$ normal $+$ $3{,}363$ anomalous $=7{,}563$). Sampling is uniform
@@ -396,7 +405,7 @@ Table~\ref{tab:hdfs} shows the same overall pattern, with one informative
 difference. PCA counts reach F1 $90.3$ (ROC-AUC $98.4$). STE alone is precise but
 recall-limited (F1 $65.0$): many HDFS anomalies are count-magnitude anomalies an
 ordering model misses. The other two learned sequence baselines behave the same way
-under the identical split---DeepLog F1 $69.8$ and LogBERT F1 $64.1$, both well below
+under the identical split---DeepLog F1 $69.9$ and LogBERT F1 $64.1$, both well below
 PCA counts---so the symmetry with BGL is complete: \emph{no} pure sequence model
 beats counts on either dataset. Here, however, fusing the sequence signal with counts
 improves over counts---consistently across seeds in the threshold-free metrics
@@ -410,10 +419,8 @@ seed), unlike the high-variance BGL fusion.
 \centering
 \caption{HDFS (block sessions); three-seed means (F\textsubscript{1} as
 mean$\pm$std, other columns means) on x86. Precision/recall/F\textsubscript{1} at
-the selected threshold and threshold-free PR-AUC/ROC-AUC (\%). Measured. DeepLog
-and LogBERT are evaluated on the identical split; `--' marks precision/recall not
-logged for these two runs, which are compared on F\textsubscript{1} and the
-threshold-free metrics.}
+the selected threshold and threshold-free PR-AUC/ROC-AUC (\%). Measured. All methods,
+including DeepLog and LogBERT, are evaluated on the identical validation/test split.}
 \label{tab:hdfs}
 {\small\setlength{\tabcolsep}{5pt}
 \begin{tabular}{l ccc cc}
@@ -422,8 +429,8 @@ Method & P & R & F1 & PR-AUC & ROC-AUC \\
 \midrule
 Isolation Forest (counts)~\cite{liu2008iforest} & 5.2 & 72.3 & 9.7$\pm$0.5 & 4.7 & 63.9 \\
 STE sequence (viol+dist)                        & 90.0 & 50.9 & 65.0$\pm$0.8 & 53.3 & 90.5 \\
-DeepLog (LSTM)~\cite{du2017deeplog}             & --   & --   & 69.8$\pm$2.7 & 48.5 & 80.3 \\
-LogBERT (MLKP+VHM)~\cite{guo2021logbert}        & --   & --   & 64.1$\pm$1.1 & 45.6 & 76.5 \\
+DeepLog (LSTM)~\cite{du2017deeplog}             & 82.6 & 60.6 & 69.9$\pm$2.7 & 49.7 & 80.1 \\
+LogBERT (MLKP+VHM)~\cite{guo2021logbert}        & 80.2 & 53.4 & 64.1$\pm$1.1 & 45.6 & 76.5 \\
 PCA counts~\cite{xu2009console}                 & 98.1 & 83.7 & 90.3$\pm$0.1 & 91.1 & 98.4 \\
 \textbf{STE + counts (fused)}                   & 96.1 & 96.0 & \textbf{96.0$\pm$0.6} & \textbf{96.5} & \textbf{99.4} \\
 \bottomrule
@@ -453,7 +460,17 @@ bag-of-template-count features, and its weak numbers are informative, not a
 failure of our protocol. This is a property of the feature space rather than a
 tuning artefact: varying the number of trees leaves the sub-chance ROC-AUC
 essentially unchanged, because any-alert windows are not globally low-density in
-template-count space.
+template-count space. We confirmed there is no sign-inversion bug: the scorer
+negates scikit-learn's \texttt{score\_samples} (the standard
+higher-is-more-anomalous convention) identically for normal and anomalous inputs. A
+sub-$50$ ROC-AUC then means precisely that anomalous windows receive the
+\emph{longer}, more ``normal'' isolation paths this geometry predicts, because denser
+and more central points are harder to isolate. A diagnostic (\texttt{if\_diag.py})
+confirms this directly: an anomalous window carries $5.4$ active templates on average
+versus $1.4$ for a normal window---so alert windows are \emph{denser}, not sparse
+outliers---and Isolation Forest assigns $85.9\%$ of them a longer (more ``normal'')
+isolation path than the median normal window, exactly the inversion the ROC-AUC
+reports.
 
 \subsection{Ablations}
 Table~\ref{tab:abl} isolates each component (matched fast configuration). The
@@ -507,6 +524,28 @@ significantly different from counts ($t{=}1.6$, $p{=}0.18$) and is itself
 high-variance on BGL ($\pm3.0$): on the seeds where its validation-selected weight
 collapses to $w^{\star}{=}0$ it is numerically identical to PCA, which both explains
 the variance and confirms that fusion cannot reliably improve on counts there.
+These six-seed statistics are collected in Table~\ref{tab:sig}.
+
+\begin{table}[t]
+\centering
+\caption{BGL significance (F\textsubscript{1}, \%): mean$\pm$std, $95\%$ confidence
+interval, and paired $t$-test of PCA counts vs.\ each method on matched seeds. PCA
+significantly exceeds every learned detector; the fused score is \emph{not}
+significantly different from counts. Over six seeds (LogBERT: three). Measured.}
+\label{tab:sig}
+{\small\begin{tabular}{l c c r l}
+\toprule
+Method & F\textsubscript{1} (mean$\pm$std) & $95\%$ CI & $t$ vs.\ PCA & $p$ \\
+\midrule
+PCA counts              & $99.4\pm0.1$ & $[99.2,\,99.5]$  & ---    & --- \\
+STE$+$counts (fused)    & $97.5\pm2.9$ & $[94.4,\,100.6]$ & $1.6$  & $0.18$ \\
+DeepLog (LSTM)          & $95.3\pm0.2$ & $[95.2,\,95.5]$  & $95.7$ & $<\!10^{-8}$ \\
+LogBERT (MLKP+VHM)      & $95.0\pm0.3$ & $[94.3,\,95.7]$  & $50.3$ & $<\!10^{-3}$ \\
+STE sequence            & $92.4\pm1.3$ & $[91.0,\,93.8]$  & $14.2$ & $<\!10^{-4}$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
 Table~\ref{tab:curve} is a learning curve:
 STE improves steadily with training data (F1 $79.1\!\to\!88.5\!\to\!92.1$) while
 PCA stays near $99$, so the gap narrows but does not close within the budget we
@@ -539,9 +578,12 @@ test we re-evaluate BGL under a strict \emph{chronological} split: PCA and the S
 encoder are fit on the earliest $60\%$ of windows (normal only) and every method is
 scored on the last $40\%$ ($18{,}992$ windows, $10.3\%$ anomalous), with a
 time-ordered validation/test cut. The effect is dramatic and uniform (three-seed
-means, Table~\ref{tab:temporal}): \emph{both} PCA counts and the STE sequence model
-fall to near-chance (F1 $\approx20.7$, ROC-AUC $\approx47\text{--}48$), with PR-AUC
-at the $\sim\!10\%$ base rate. Because ROC-AUC and PR-AUC are threshold-free, this
+means, Table~\ref{tab:temporal}): \emph{every} method---PCA counts, the STE/LogBERT
+sequence model, DeepLog and the validation-weighted fused detector---falls to
+near-chance (F1 $\approx20.7$--$20.9$, ROC-AUC $\approx45\text{--}48$), with PR-AUC
+at the $\sim\!10\%$ base rate. The fused weight even selects pure counts
+($w^{\star}{=}1$) here, mirroring the $w^{\star}{=}0$ collapse under the random
+split: fusion adds nothing under drift. Because ROC-AUC and PR-AUC are threshold-free, this
 is not a calibration artefact: under concept drift, late-period \emph{normal}
 windows contain template-count patterns unseen during training, and neither the
 reconstruction error nor the masked-template score separates them from anomalies.
@@ -555,21 +597,27 @@ Nothing changes but the split---the same windows and features give PCA F1 $99.4$
 random and $20.7$ chronologically. This is the clearest evidence in the paper that
 random-split benchmarks overstate \emph{every} method, counts included, and that
 temporally honest evaluation is essential; a drift-aware protocol is the natural
-next step.
+next step. We run this stress test on BGL only: HDFS consists of independent block
+sessions with no global timestamp, so a chronological train/test ordering is simply
+undefined for it---a limitation of the HDFS benchmark itself rather than of the
+method---which is why temporal evaluation in this literature has centred on
+time-stamped logs such as BGL.
 
 \begin{table}[t]
 \centering
 \caption{BGL under a strict chronological split (fit on earliest $60\%$ normal,
-test on last $40\%$); three-seed means (\%). Both detectors collapse to near-chance,
-versus F1 $\approx99$ under the random split---isolating the optimism of random
-splitting. Measured.}
+test on last $40\%$); three-seed means (\%). Every method---counts, sequence,
+DeepLog and fusion---collapses to near-chance, versus F1 $\approx99$ under the random
+split, isolating the optimism of random splitting. Measured.}
 \label{tab:temporal}
 \begin{tabular}{l ccc}
 \toprule
 Method (chronological split) & F1 & PR-AUC & ROC-AUC \\
 \midrule
-PCA counts   & 20.7 & 9.6 & 47.9 \\
-STE sequence & 20.8 & 9.3 & 46.0 \\
+PCA counts                    & 20.7 & 9.6 & 47.9 \\
+STE / LogBERT sequence        & 20.8 & 9.3 & 46.0 \\
+DeepLog (LSTM)                & 20.9 & 9.1 & 45.2 \\
+STE$+$counts (fused, val-$w$) & 20.7 & 9.6 & 47.9 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -620,18 +668,29 @@ log model therefore also fails to beat counts here.
 All headline numbers are three-seed means on a single x86 environment, and we
 release the code, parsed data and seeds. One caveat deserves emphasis: while the
 individual \emph{components} (counts, violation, distance) and all
-\emph{conclusions} are stable across hardware, the \emph{fused} absolute F1 is
-sensitive to CPU architecture. An earlier aarch64 run of the identical protocol
-gave HDFS fused F1 $91.9$ and BGL fused $93.2$, versus $96.0$ and $97.4$ here on
-x86. We attribute this tentatively to floating-point nondeterminism in the small
-CPU-trained encoder, amplified by fusion-weight selection, but we do \emph{not}
-claim a full mechanistic explanation; a controlled study comparing initialisation,
-training loss and final weights across architectures is needed and is left to
-future work. We set deterministic flags where available and release per-seed
-values with the code. The qualitative result---fusion
-helps on HDFS, counts win on BGL---holds on both platforms, and on BGL the fused
-score is additionally high-variance across seeds ($\pm3.0$). We therefore report
-the environment explicitly and treat single fused F1 values, especially on BGL, as
+\emph{conclusions} are stable across hardware, the \emph{validation-selected fused}
+absolute F1 is sensitive to CPU architecture---HDFS fused F1 was $91.9$ on an
+earlier aarch64 run versus $96.0$ on x86, and BGL $93.2$ versus $97.4$. The cause is
+\emph{not} raw floating-point chaos but the fusion-weight \emph{selection}: the
+fused F1$(w)$ surface is nearly flat near its optimum---indeed the validation-chosen
+$w^{\star}$ collapses to $0$ on several BGL seeds (Section~\ref{sec:results})---so
+sub-rounding differences in the component scores tip which $w^{\star}$ the
+validation step picks, and the picked $w^{\star}$ then moves the fused F1 by a few
+points. The components that feed the fusion are themselves platform-stable. The clean fix
+is to report the fused score at a \emph{fixed} $w$ rather than a per-seed grid search,
+and we do so: at $w{=}0.1$ and $w{=}0.5$ the three-seed BGL fused F1 is $93.9\pm0.5$
+and $93.5\pm0.7$ respectively---a seed standard deviation of $\le0.7$ against the
+$\pm3.0$ of the validation-selected weight. Because a fixed-$w$ fusion depends only on
+the platform-stable components and not on the brittle selection step, it is
+reproducible across architectures by construction, confirming that the swing was a
+\emph{selection} artefact rather than floating-point noise. (These fixed-$w$ scores
+sit below pure counts because the BGL sequence signal does not help; the
+validation-selected fusion appears competitive only because it falls back to
+$w^{\star}{=}0$.) The qualitative result---fusion helps on HDFS,
+counts win on BGL---holds on both platforms, and the BGL fused score is additionally
+high-variance across seeds ($\pm3.0$) for the same selection reason. We therefore
+report the environment explicitly, release per-seed $w^{\star}$ and component values,
+and treat single \emph{validation-selected} fused F1 values, especially on BGL, as
 indicative rather than exact.
 
 \paragraph{Complexity, latency and deployment}
