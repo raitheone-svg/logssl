@@ -66,7 +66,7 @@ released.
 \begin{highlights}
 \item A self-supervised sequence--timing Transformer encoder for log anomaly detection.
 \item One shared protocol compares it to count, Isolation-Forest and DeepLog baselines.
-\item Template counts reach F1 90.3 (HDFS) and 99.4 (BGL) --- a strong baseline.
+\item Template counts reach F1 90.3 (HDFS) and 99.4 (BGL): a strong, under-reported baseline.
 \item A chronological-split stress test and six-seed significance tests support the nuanced result.
 \item All results are three-seed means on x86; code, parsed data and configs are released.
 \end{highlights}
@@ -235,9 +235,8 @@ over counts.
 
 \subsection{Implementation details}
 \label{sec:impl}
-Template masking uses the regular expression \texttt{\textbackslash S*\textbackslash
-d\textbackslash S*} (any whitespace token containing a digit $\rightarrow$
-\texttt{<*>}). Occurrence counts are binned as
+Template masking uses the regular expression \verb|\S*\d\S*| (any whitespace
+token containing a digit $\rightarrow$ \texttt{<*>}). Occurrence counts are binned as
 $\min(\lfloor\log_2 c\rfloor+1,8)$ and time gaps as
 $\min(\lfloor\log(1+\Delta t)\rfloor+1,15)$ into $16$ time buckets. The encoder
 uses model width $d=128$, $2$ layers, $4$ heads, GELU, max length $100$. MTM
@@ -273,7 +272,9 @@ $30/70$ into validation ($1{,}800$ normal $+$ $1{,}440$ anomalous) and the repor
 test set ($4{,}200$ normal $+$ $3{,}363$ anomalous $=7{,}563$). Sampling is uniform
 random with the released seed.
 \begin{table}[t]\centering
-\caption{BGL window accounting (one seed; uniform random sampling).}
+\caption{BGL window accounting (one seed; uniform random sampling). The $30/70$
+split of the $4{,}803$ anomalous windows uses floor rounding
+($\lfloor 0.3\times4{,}803\rfloor=1{,}440$ validation, $3{,}363$ test).}
 \label{tab:accounting}
 \begin{tabular}{lr}
 \toprule
@@ -366,11 +367,12 @@ misses.
 
 \begin{table}[t]
 \centering
-\caption{BGL, full dataset; three-seed means (F1 as mean$\pm$std, other columns
-means) on x86. Test-split precision/recall/F1 and threshold-free PR-AUC/ROC-AUC
-(\%). Higher is better. Measured. DeepLog is trained on the same $\le\!5{,}000$
-normal windows and evaluated on the shared test split; its fusion weight is
-validation-selected per seed.}
+\caption{BGL, full dataset; three-seed means (F\textsubscript{1} as mean$\pm$std,
+other columns means) on x86. Test-split precision/recall/F\textsubscript{1} and
+threshold-free PR-AUC/ROC-AUC (\%). Higher is better. Measured. DeepLog and LogBERT
+are trained on the same $\le\!5{,}000$ normal windows and evaluated on the shared
+test split; the \emph{STE} fusion weight $w$ (DeepLog and LogBERT have none) is the
+only quantity validation-selected per seed.}
 \label{tab:bgl}
 {\small\setlength{\tabcolsep}{5pt}
 \begin{tabular}{l ccc cc}
@@ -403,9 +405,9 @@ seed), unlike the high-variance BGL fusion.
 
 \begin{table}[t]
 \centering
-\caption{HDFS (block sessions); three-seed means (F1 as mean$\pm$std, other
-columns means) on x86. Precision/recall/F1 at the selected threshold and
-threshold-free PR-AUC/ROC-AUC (\%). Measured.}
+\caption{HDFS (block sessions); three-seed means (F\textsubscript{1} as
+mean$\pm$std, other columns means) on x86. Precision/recall/F\textsubscript{1} at
+the selected threshold and threshold-free PR-AUC/ROC-AUC (\%). Measured.}
 \label{tab:hdfs}
 {\small\setlength{\tabcolsep}{5pt}
 \begin{tabular}{l ccc cc}
@@ -428,7 +430,15 @@ a configuration bug. On HDFS its ROC-AUC is $63.9$ and its PR-AUC is only $4.7$
 chance. Isolation Forest isolates globally low-density points, but ``any-alert-line''
 anomaly windows are not low-density in template-count space: they share the bulk
 count structure of normal windows plus a few distinctive templates, so the
-path-length heuristic does not separate them. PCA succeeds precisely because
+path-length heuristic does not separate them. The \emph{inverted} (sub-$50$)
+ROC-AUC on BGL follows from the same geometry rather than a sign error: an
+any-alert window carries the normal bulk \emph{plus} extra active templates, so it
+sits in a denser, more central region of count space than a sparse normal window
+and receives a \emph{shorter} isolation path. Isolation Forest therefore rates
+alert windows as \emph{more} normal, systematically inverting the ranking and
+driving ROC-AUC below $50$ (observed $25.2$); the identical higher-is-more-anomalous
+convention is applied to every method, so the inversion reflects the feature
+geometry, not an implementation artefact. PCA succeeds precisely because
 anomalies violate the low-rank correlation structure of normal count vectors,
 which reconstruction error captures. Isolation Forest is thus a poor model for
 bag-of-template-count features, and its weak numbers are informative, not a
