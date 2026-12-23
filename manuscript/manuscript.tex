@@ -395,7 +395,10 @@ STE + counts (fused, val-$w$)                    & 98.5 & 96.4 & 97.4$\pm$3.0 & 
 Table~\ref{tab:hdfs} shows the same overall pattern, with one informative
 difference. PCA counts reach F1 $90.3$ (ROC-AUC $98.4$). STE alone is precise but
 recall-limited (F1 $65.0$): many HDFS anomalies are count-magnitude anomalies an
-ordering model misses. Here, however, fusing the sequence signal with counts
+ordering model misses. The other two learned sequence baselines behave the same way
+under the identical split---DeepLog F1 $69.8$ and LogBERT F1 $64.1$, both well below
+PCA counts---so the symmetry with BGL is complete: \emph{no} pure sequence model
+beats counts on either dataset. Here, however, fusing the sequence signal with counts
 improves over counts---consistently across seeds in the threshold-free metrics
 (ROC-AUC $99.4$ vs.\ $98.4$, PR-AUC $96.5$ vs.\ $91.1$), with a larger but
 hardware-sensitive F1 margin ($96.0$ vs.\ $90.3$; see Section~\ref{sec:discussion}).
@@ -407,7 +410,10 @@ seed), unlike the high-variance BGL fusion.
 \centering
 \caption{HDFS (block sessions); three-seed means (F\textsubscript{1} as
 mean$\pm$std, other columns means) on x86. Precision/recall/F\textsubscript{1} at
-the selected threshold and threshold-free PR-AUC/ROC-AUC (\%). Measured.}
+the selected threshold and threshold-free PR-AUC/ROC-AUC (\%). Measured. DeepLog
+and LogBERT are evaluated on the identical split; `--' marks precision/recall not
+logged for these two runs, which are compared on F\textsubscript{1} and the
+threshold-free metrics.}
 \label{tab:hdfs}
 {\small\setlength{\tabcolsep}{5pt}
 \begin{tabular}{l ccc cc}
@@ -416,6 +422,8 @@ Method & P & R & F1 & PR-AUC & ROC-AUC \\
 \midrule
 Isolation Forest (counts)~\cite{liu2008iforest} & 5.2 & 72.3 & 9.7$\pm$0.5 & 4.7 & 63.9 \\
 STE sequence (viol+dist)                        & 90.0 & 50.9 & 65.0$\pm$0.8 & 53.3 & 90.5 \\
+DeepLog (LSTM)~\cite{du2017deeplog}             & --   & --   & 69.8$\pm$2.7 & 48.5 & 80.3 \\
+LogBERT (MLKP+VHM)~\cite{guo2021logbert}        & --   & --   & 64.1$\pm$1.1 & 45.6 & 76.5 \\
 PCA counts~\cite{xu2009console}                 & 98.1 & 83.7 & 90.3$\pm$0.1 & 91.1 & 98.4 \\
 \textbf{STE + counts (fused)}                   & 96.1 & 96.0 & \textbf{96.0$\pm$0.6} & \textbf{96.5} & \textbf{99.4} \\
 \bottomrule
@@ -537,6 +545,12 @@ at the $\sim\!10\%$ base rate. Because ROC-AUC and PR-AUC are threshold-free, th
 is not a calibration artefact: under concept drift, late-period \emph{normal}
 windows contain template-count patterns unseen during training, and neither the
 reconstruction error nor the masked-template score separates them from anomalies.
+A drift diagnostic confirms this mechanism directly: only $218$ of the $724$
+templates occur in the training (first-$60\%$ normal) windows, and $66\%$ of
+template occurrences in the test tail---spanning $76\%$ of test windows---are of
+types never seen during training, with the unseen-template rate climbing from under
+$1\%$ in the mid-training deciles to $85\%$ in the final decile (released diagnostic
+\texttt{drift\_diag.py}).
 Nothing changes but the split---the same windows and features give PCA F1 $99.4$ at
 random and $20.7$ chronologically. This is the clearest evidence in the paper that
 random-split benchmarks overstate \emph{every} method, counts included, and that

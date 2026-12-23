@@ -28,13 +28,15 @@ setting as a reproducibility/accessibility feature and now argue the near-ceilin
 count performance (BGL 99.4) leaves little headroom for any model.
 
 ### M3 — [Quantify the concept drift behind the chronological-split collapse.]
-**[IN PROGRESS → analysis ready]** We added a drift diagnostic (`src/drift_diag.py`):
-it measures the fraction of templates in the later (test) 40% of BGL never seen in
-the training 60%, and the unseen-template rate across chronological bins. This directly
-substantiates the mechanism stated in §5.6 — late-period *normal* windows contain
-template-count patterns unseen at training time, so neither reconstruction error nor
-masked-template violation separates them from anomalies. We will add the resulting
-figure/number to §5.6.
+**[DONE, §5.6]** We added a drift diagnostic (`src/drift_diag.py`) and folded its
+result into §5.6: only **218 of 724** templates occur in the training (first-60%
+normal) windows, and **66%** of template occurrences in the test tail — across **76%**
+of test windows — are of types never seen at training, with the unseen-template rate
+climbing from **<1%** in the mid-training deciles to **85%** in the final decile.
+This quantifies the drift mechanism behind the near-chance chronological-split scores:
+late-period normal windows are dominated by templates the detectors never saw, so
+neither reconstruction error nor masked-template violation can separate them from
+anomalies.
 
 ### M4 — [The platform sensitivity of fused F1 (aarch64 vs x86) needs fuller disclosure.]
 **[IN PROGRESS]** We will add an appendix table reporting, per seed and per
@@ -78,9 +80,11 @@ implementation.
 ---
 
 ## Summary of changes
-v6 resolves M6 and every minor item. M1–M5 are additional experiments under the same
-released protocol (`src/hdfs_baselines.py` for DeepLog/LogBERT on HDFS table symmetry,
-`src/drift_diag.py` for M3, plus the unsupervised-threshold, scale and order-sensitive
-runs); their results and the corresponding manuscript additions will appear in the
-revised submission. We believe these changes directly address the referee's concerns
-while preserving the paper's honest, audit-oriented framing.
+v7 resolves **M3** and **M6**, every minor/editorial item, and the HDFS table-symmetry
+request: DeepLog (F1 69.8) and LogBERT (F1 64.1) now appear in Table 4, both trailing
+PCA counts (90.3), so no pure sequence model beats counts on either dataset. **M1**
+(unsupervised/streaming threshold), **M2** (scale/learning-curve), **M4** (platform
+appendix) and **M5** (order-sensitive / third dataset) remain in progress under the
+same released protocol; their results and the corresponding manuscript additions will
+appear in the revised submission. We believe these changes directly address the
+referee's concerns while preserving the paper's honest, audit-oriented framing.
